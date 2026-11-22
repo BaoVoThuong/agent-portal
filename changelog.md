@@ -47,6 +47,11 @@ Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay tro
 
 - `enrollment_close_open_cycle_internal` (2 overload) và `enrollment_write_activity_internal`: thu quyền EXECUTE của PUBLIC/anon/authenticated, chỉ còn postgres (chủ) và service_role.
 - App không đổi: chỉ `archive_enrollment_atomic`, `create_enrollment_atomic`, `patch_enrollment_atomic` (SECURITY DEFINER, chủ postgres) gọi các hàm này.
+## 2026-11-22 — Giảm request thừa khi mở portal
+
+- Enrollment và Task chỉ prefetch chi tiết khi chuột dừng trên dòng hoặc thẻ 150 ms; rời trước thời gian đó thì huỷ. Mở chi tiết vẫn tải ngay theo luồng hiện có.
+- Sidebar dùng prefetch mặc định của Next.js 16 thay vì render sẵn toàn bộ trang động cho mọi link đang hiện; khi bấm vào trang động có thể thấy skeleton trước dữ liệu.
+- Banner phiên bản bỏ lượt kiểm thứ hai khi `focus` và `visibilitychange` tới gần nhau; `/api/app-version` không đi qua auth proxy vì chỉ trả deployment id đã công khai trong bundle.
 
 ## 2026-11-15 — Slack bot: file import đã sửa đúng y file mẫu, dòng lỗi tô đỏ
 
