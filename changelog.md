@@ -6,6 +6,14 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-01 — Overview cho Medicare, Medicaid, Other Service
+
+- Overview của mọi chương trình mặc định **toàn thời gian** (trước Medicare/Medicaid/Other Service mặc định "tháng này" — hôm 01/12 chỉ ra hồ sơ tạo trong ngày); phạm vi mặc định do bộ lọc Year (năm plan đang mở bán) lo, giống ACA.
+- **Thứ tự stage** trên Overview (Pipeline, Stage details, Owner × stage) theo `position` — thứ tự admin kéo-thả trong /config, giống List — thay vì theo nhãn. Medicaid / Other Service không đánh số nên trước đó bị xếp theo chữ cái. ACA chỉ đổi một chỗ: "Can not contact" đứng trước "13-Enrolled no AOR" đúng như /config.
+- **Mốc thành công** khi chương trình không có stage Enrolled = stage Final hoàn tất đầu tiên: Medicaid → "Approved" (user chọn). Thẻ Reached / rate, biểu đồ theo tuần, By agent, Payment dùng mốc này; chú thích biểu đồ ghi theo mốc ("Closed before Approved", "Approved rate").
+- **Outcomes & flow** không còn dò nhãn ACA ("id card done", "terminated"): Completed = hồ sơ ở stage Final hoàn tất (`isCompletedStage`: Final, không phải mất, không phải "unavailable" — ACA/Medicare ID card done, Medicaid Approved, Other Service ID card Done); mỗi stage kết thúc không hoàn tất (`isDeadEndStage`: Final còn lại + "ID card unavailable" của Medicare chưa đặt Final) một ô, quá 3 thì gộp ô cuối. Cột Completed của bảng People dùng cùng định nghĩa (trước Medicaid luôn 0).
+- Ẩn thẻ khi chương trình không dùng trường đó: By carrier khi không hồ sơ nào có hãng (Medicaid, Other Service), Payment status / Platform khi mọi hồ sơ để trống (Medicare, Medicaid, Other Service).
+
 ## 2026-12-01 — Enrollment Overview: lọc Year, đếm hồ sơ đã qua Enrolled, biểu đồ ECharts
 
 - Overview có bộ lọc **Year** (chọn nhiều) theo cột Year của chương trình — cùng cột và cách so nhãn với bộ lọc Year bên List (`isYearTableColumn` chuyển sang `lib/enrollment/year-filter.ts`, hai nơi dùng chung). `GET /api/enrollment/aca-overview` nhận `year=` lặp lại; không chọn = mọi năm, có chọn thì hồ sơ để trống Year bị loại. Lọc khoảng ngày tạo vẫn giữ và áp cùng lúc.

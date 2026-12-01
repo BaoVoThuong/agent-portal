@@ -61,7 +61,12 @@ export type AcaOverviewInput = {
 };
 
 export type AcaOverviewScorecards = {
+  /** done = hồ sơ đang ở stage hoàn tất (`isCompletedStage`), mọi chương trình. */
   totalTasks: number; done: number; open: number; terminated: number;
+  /** Nhãn các stage hoàn tất, vd. ["10-ID card done"] hay ["Approved"]. */
+  completedStageLabels: string[];
+  /** Mỗi stage kết thúc không hoàn tất (`isDeadEndStage`) một ô, theo thứ tự stage, kể cả ô 0. */
+  deadEndStages: { stageId: string; label: string; count: number }[];
   unassigned: number; noActivity: number; stuckInStage: number; qcPending: number; overdue: number;
   cantContact: number; cannotGetIdCard: number; medianOpenAgeDays: number | null;
   medianTimeToDoneDays: number | null;

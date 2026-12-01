@@ -147,6 +147,10 @@ export function AcaOverviewDashboard({ program, from, to, years, agents, onOpenR
     ...activePeople.sort((a, b) => b.holding - a.holding || (a.name ?? "").localeCompare(b.name ?? "")),
     ...snapshot.people.filter((row) => row.kind !== "person"),
   ];
+  // Chương trình không dùng trường này (Medicare không có Payment/Platform, Medicaid/Other
+  // Service không có Carrier) thì ẩn hẳn thẻ thay vì vẽ một vòng "Not set".
+  const showPayment = enrolledLabel != null && hasChosenValue(breakdowns.payment);
+  const showPlatform = hasChosenValue(breakdowns.platform);
   const hiddenPeople = snapshot.people.filter((row) => row.kind === "person").length - activePeople.length;
   const matrixRows = snapshot.matrix.rows.filter((row) => matrixMode === "speed" ? Boolean(row.email && snapshot.personStageTiming.cells[row.email]) : row.cells.some((cell) => cell.tasks > 0));
   const people = snapshot.people.filter((person) => person.email).map((person) => ({ email: person.email!, name: person.name, canWork: true, queueEnabled: true }));
@@ -194,7 +198,7 @@ export function AcaOverviewDashboard({ program, from, to, years, agents, onOpenR
           <CohortChart cohort={snapshot.cohort} enrolledLabel={enrolledLabel} fill />
         </ChartCard>
       </div>
-      <CarrierCard breakdowns={breakdowns} pipeline={snapshot.pipeline} />
+      {breakdowns.carriers.length > 0 ? <CarrierCard breakdowns={breakdowns} pipeline={snapshot.pipeline} /> : null}
       <div className="grid gap-3 xl:grid-cols-2">
         <ChartCard fit title="By agent" caption={`Enrollments per agent; the end of each bar shows total · % reached ${enrolledLabel ?? "Enrolled"}.`}>
           <OutcomeBarChart rows={breakdowns.agents} enrolledLabel={enrolledLabel} ariaLabel="Enrollments by agent and outcome" fill />
@@ -203,14 +207,20 @@ export function AcaOverviewDashboard({ program, from, to, years, agents, onOpenR
           <WorkloadChart rows={snapshot.people} thresholdDays={snapshot.thresholdDays} fill />
         </ChartCard>
       </div>
-      <div className="grid items-start gap-3 lg:grid-cols-2">
-        <ChartCard title="Payment status" caption={`Enrollments that reached ${enrolledLabel ?? "Enrolled"}.`}>
-          <ShareDonut rows={breakdowns.payment} ariaLabel="Payment status of enrolled cases" centerLabel="enrolled" />
-        </ChartCard>
-        <ChartCard title="Platform" caption="All enrollments in the period.">
-          <ShareDonut rows={breakdowns.platform} ariaLabel="Enrollments by platform" centerLabel="enrollments" />
-        </ChartCard>
-      </div>
+      {showPayment || showPlatform ? (
+        <div className="grid items-start gap-3 lg:grid-cols-2">
+          {showPayment ? (
+            <ChartCard title="Payment status" caption={`Enrollments that reached ${enrolledLabel ?? "Enrolled"}.`}>
+              <ShareDonut rows={breakdowns.payment} ariaLabel="Payment status of enrolled cases" centerLabel="enrolled" />
+            </ChartCard>
+          ) : null}
+          {showPlatform ? (
+            <ChartCard title="Platform" caption="All enrollments in the period.">
+              <ShareDonut rows={breakdowns.platform} ariaLabel="Enrollments by platform" centerLabel="enrollments" />
+            </ChartCard>
+          ) : null}
+        </div>
+      ) : null}
     <section className={`${CARD_CLASS} overflow-hidden`}><Header title="Stage details" caption={`Every deal in each stage — same counts as the pipeline chart. Customers = sum of Household number. Final stages show counts only.`}/><AcaStageDetailsTable rows={snapshot.stageTable} thresholdDays={snapshot.thresholdDays} /></section>
     <ActionSection title="Needs action" program={program} rows={snapshot.actions} onOpenRecord={onOpenRecord} people={people} onAssigned={handleAssigned}/>
     <section className={`${CARD_CLASS} overflow-hidden`}><Header title="People" caption={`Open deals each enrollment owner holds now. People with no open or completed deals are hidden (${hiddenPeople}).`}/><div className="max-h-[420px] overflow-auto"><table className="w-full min-w-[820px] table-fixed text-sm"><thead className="sticky top-0 z-10 whitespace-nowrap bg-[#fafbfc] text-left text-[11px] font-bold uppercase tracking-wide text-[#6b778c]"><tr className="divide-x divide-[#e6eaf0]"><th className="w-[28%] px-4 py-3">Owner</th><th title="Open deals currently assigned" className="w-[16%] px-4 py-3 text-right">Open deals</th><th title={`Open deals in their current stage for ${snapshot.thresholdDays} days or more`} className="w-[16%] px-4 py-3 text-right">Waiting ≥ {snapshot.thresholdDays}d</th><th title={`Open deals with no work activity for ${snapshot.thresholdDays} days or more`} className="w-[16%] px-4 py-3 text-right">No activity ≥ {snapshot.thresholdDays}d</th><th title="Median time open deals have been in their current stage" className="w-[14%] px-4 py-3 text-right">Median wait</th><th title="Deals completed in the period" className="w-[10%] px-4 py-3 text-right">Completed</th></tr></thead><tbody>{peopleRows.map((row) => <tr key={row.email ?? row.kind} className={`divide-x divide-[#e6eaf0] border-t border-[#ebecf0] ${row.kind === "person" ? "" : "bg-[#fafbfc] font-semibold"}`}><td className="whitespace-nowrap px-4 py-3 font-semibold text-[#42526e]">{row.name ?? (row.email ? formatEmailAsName(row.email) : "Unassigned")}</td><td className="whitespace-nowrap px-4 py-3 text-right font-bold">{row.holding}</td><td className="whitespace-nowrap px-4 py-3 text-right">{row.stuck}</td><td className="whitespace-nowrap px-4 py-3 text-right">{row.silent}</td><td className="whitespace-nowrap px-4 py-3 text-right">{formatDays(row.medianWaitDays)}</td><td className="whitespace-nowrap px-4 py-3 text-right">{row.doneInPeriod}</td></tr>)}</tbody></table></div></section>
@@ -219,6 +229,9 @@ export function AcaOverviewDashboard({ program, from, to, years, agents, onOpenR
     <ActionSection title="Unassigned" program={program} rows={snapshot.unassigned} onOpenRecord={onOpenRecord} people={people} onAssigned={handleAssigned} assignable/>
     </div>
   </div>;
+}
+function hasChosenValue(rows: AcaOverviewSnapshot["breakdowns"]["platform"]) {
+  return rows.some((row) => row.key !== "__none" && row.count > 0);
 }
 function Header({ title, caption, action }: { title: string; caption: string; action?: ReactNode }) { return <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 px-[18px] py-3"><div className="min-w-0 flex-1"><h2 className="text-[15px] font-bold text-slate-900">{title}</h2><p className="mt-0.5 text-xs text-slate-500">{caption}</p></div>{action}</div>; }
 /** Theo hãng gốc: chia theo sản phẩm (mặc định) hoặc theo stage hiện tại. */

@@ -1,12 +1,11 @@
-import { isTerminalStage } from "./aca-overview-stages";
+import { isTerminalStage, orderStages } from "./aca-overview-stages";
 import { daysInStage, daysSilent, isSilent, isStuck, medianDays } from "./aca-overview-timing";
 import { MIN_DURATION_SAMPLE } from "./stage-time";
 import { enrollmentIsOverdue } from "./helpers";
-import { findEnrolledStage, isAtOrPastEnrolled, reachedEnrolledStageIds } from "./aca-overview-enrolled";
+import { findEnrolledStage, isAtOrPastEnrolled, isCompletedStage, isDeadEndStage, reachedEnrolledStageIds } from "./aca-overview-enrolled";
 import type { AcaOverviewInput, AcaOverviewRecord, AcaOverviewScorecards } from "./aca-overview-types";
 import type { EnrollmentOption } from "./types";
 const normalizedStageLabel = (stage: EnrollmentOption | undefined) => (stage?.label ?? "").trim().toLowerCase().replace(/\s+/g, " ");
-const isDoneStage = (stage: EnrollmentOption | undefined) => normalizedStageLabel(stage).endsWith("id card done") || normalizedStageLabel(stage) === "10-done";
 const isUnavailableStage = (stage: EnrollmentOption | undefined) => normalizedStageLabel(stage).endsWith("id card unavailable");
 const isTerminatedStage = (stage: EnrollmentOption | undefined) => normalizedStageLabel(stage).endsWith("terminated");
 const ageDays = (from: string, to: Date) => { const t = new Date(from).getTime(); return Number.isFinite(t) ? Math.max(0, Math.floor((to.getTime() - t) / 86_400_000)) : null; };
@@ -14,7 +13,8 @@ export function buildScorecards(input: AcaOverviewInput): AcaOverviewScorecards 
   const byId = new Map(input.stages.map((s) => [s.id, s]));
   const active = input.records.filter((r) => !r.archived_at);
   const stageOf = (r: AcaOverviewRecord) => r.stage_id ? byId.get(r.stage_id) : undefined;
-  const done = active.filter((r) => isDoneStage(stageOf(r)));
+  const done = active.filter((r) => { const stage = stageOf(r); return Boolean(stage && isCompletedStage(stage)); });
+  const ordered = orderStages(input.stages);
   const unavailable = active.filter((r) => isUnavailableStage(stageOf(r)));
   const terminated = active.filter((r) => isTerminatedStage(stageOf(r)));
   // The ACA stage configuration is the source of truth for whether work is
@@ -55,6 +55,8 @@ export function buildScorecards(input: AcaOverviewInput): AcaOverviewScorecards 
     households,
     reachedEnrolled, enrolledStageLabel: enrolledStage?.label ?? null,
     totalTasks: active.length, done: done.length, open: open.length, terminated: terminated.length,
+    completedStageLabels: ordered.filter(isCompletedStage).map((stage) => stage.label),
+    deadEndStages: ordered.filter(isDeadEndStage).map((stage) => ({ stageId: stage.id, label: stage.label, count: active.filter((r) => r.stage_id === stage.id).length })),
     unassigned: open.filter((r) => !r.responsible_enroll_email).length,
     noActivity: countable.filter((r) => isSilent(daysSilent(r, input.now), input.thresholdDays)).length,
     stuckInStage: countable.filter((r) => isStuck(daysInStage(r, input.now), input.thresholdDays)).length,

@@ -335,13 +335,6 @@ const CREATE_DESCRIPTION_CLASS =
 const INVALID_RING_CLASS = "!ring-2 !ring-[#ff5630] !ring-offset-1";
 const REQUIRED_MARK = <span className="text-[#bf2600]"> *</span>;
 
-function thisMonthDateRange(): TaskDateRangeValue {
-  const today = new Date();
-  const dateKey = (value: Date) =>
-    `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
-  return { from: dateKey(new Date(today.getFullYear(), today.getMonth(), 1)), to: dateKey(today) };
-}
-
 function autosizeTextarea(textarea: HTMLTextAreaElement | null): number {
   if (!textarea) return 0;
   textarea.style.overflowY = "hidden";
@@ -951,15 +944,14 @@ export function EnrollmentClient({
   }, [filters, filtersStorageKey]);
   const [overviewDateRanges, setOverviewDateRanges] = useState<
     Record<EnrollmentProgram, TaskDateRangeValue>
-    // ACA mở toàn thời gian; Medicare/Medicaid mặc định tháng này. Sinh theo
-    // ENROLLMENT_PROGRAMS để thêm chương trình không làm state thiếu khoá.
+    // Mọi chương trình mở toàn thời gian; phạm vi mặc định do bộ lọc Year lo
+    // (user 2026-12-01: Overview của Medicare/Medicaid/Other Service làm như ACA).
+    // Sinh theo ENROLLMENT_PROGRAMS để thêm chương trình không làm state thiếu khoá.
   >(() =>
-    Object.fromEntries(
-      ENROLLMENT_PROGRAMS.map((item) => [
-        item,
-        item === "aca" ? { from: "", to: "" } : thisMonthDateRange(),
-      ])
-    ) as Record<EnrollmentProgram, TaskDateRangeValue>
+    Object.fromEntries(ENROLLMENT_PROGRAMS.map((item) => [item, { from: "", to: "" }])) as Record<
+      EnrollmentProgram,
+      TaskDateRangeValue
+    >
   );
   // Năm user đã chọn trên Overview, riêng từng chương trình (rỗng = mọi năm).
   // Chưa chọn lần nào thì dùng năm plan mặc định (xem overviewYearsFor bên dưới).

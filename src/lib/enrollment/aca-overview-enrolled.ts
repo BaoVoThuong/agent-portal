@@ -24,12 +24,35 @@ export function isLostStage(stage: Pick<EnrollmentOption, "label">): boolean {
 }
 
 /**
- * Stage Enrolled của chương trình: stage đầu tiên (theo position) có nhãn bắt
- * đầu bằng "enrolled" — ACA "6-Enrolled", Medicare "6-Enrolled-1stpayment done",
- * Other Service "Enrolled". "Ready to Enroll" không khớp. Không có thì null.
+ * Stage cuối khi hồ sơ hoàn tất thành công: stage Final, không phải stage mất và
+ * không phải "ID card unavailable". ACA/Medicare: ID card done; Medicaid: Approved;
+ * Other Service: ID card Done. Dựa vào cờ Final của stage nên chương trình mới
+ * không cần thêm nhãn.
+ */
+export function isCompletedStage(stage: Pick<EnrollmentOption, "label" | "is_terminal">): boolean {
+  return Boolean(stage.is_terminal) && !isLostStage(stage) && !/unavailable/.test(bareStageLabel(stage));
+}
+
+/**
+ * Stage kết thúc mà không hoàn tất: mọi stage Final còn lại (Terminated, Cancelled,
+ * Denied, Expired, ID card unavailable), cộng "ID card unavailable" của Medicare
+ * (chưa đặt Final nhưng cũng là ngõ cụt).
+ */
+export function isDeadEndStage(stage: Pick<EnrollmentOption, "label" | "is_terminal">): boolean {
+  if (isCompletedStage(stage)) return false;
+  return Boolean(stage.is_terminal) || /unavailable/.test(bareStageLabel(stage));
+}
+
+/**
+ * Stage Enrolled (mốc thành công) của chương trình: stage đầu tiên (theo position)
+ * có nhãn bắt đầu bằng "enrolled" — ACA "6-Enrolled", Medicare "6-Enrolled-1stpayment
+ * done", Other Service "Enrolled". "Ready to Enroll" không khớp. Chương trình không
+ * có stage Enrolled thì lấy stage Final hoàn tất đầu tiên — Medicaid "Approved"
+ * (user 2026-12-01). Không có cả hai thì null.
  */
 export function findEnrolledStage(stages: readonly EnrollmentOption[]): EnrollmentOption | null {
-  return [...stages].sort((a, b) => a.position - b.position).find((stage) => !stage.archived_at && bareStageLabel(stage).startsWith("enrolled")) ?? null;
+  const live = [...stages].filter((stage) => !stage.archived_at).sort((a, b) => a.position - b.position);
+  return live.find((stage) => bareStageLabel(stage).startsWith("enrolled")) ?? live.find(isCompletedStage) ?? null;
 }
 
 /**

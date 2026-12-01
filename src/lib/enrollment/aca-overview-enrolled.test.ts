@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { aggregateAcaOverview } from "./aca-overview-aggregate";
 import { buildBreakdowns } from "./aca-overview-breakdowns";
-import { buildEnrollmentCohort, findEnrolledStage, reachedEnrolledStageIds } from "./aca-overview-enrolled";
+import { buildEnrollmentCohort, findEnrolledStage, isCompletedStage, isDeadEndStage, reachedEnrolledStageIds } from "./aca-overview-enrolled";
+import { orderStages } from "./aca-overview-stages";
 import type { AcaOverviewRecord } from "./aca-overview-types";
 import type { EnrollmentOption } from "./types";
 
@@ -33,6 +34,18 @@ describe("stage Enrolled", () => {
     expect(findEnrolledStage([stage("x", "Enrolled", 30), stage("y", "Ready to Enroll", 50)])?.id).toBe("x");
     expect(findEnrolledStage([stage("m", "6-Enrolled-1stpayment done", 60)])?.id).toBe("m");
     expect(findEnrolledStage([stage("z", "1-Need quote", 10)])).toBeNull();
+  });
+
+  it("chương trình không có stage Enrolled (Medicaid) lấy stage Final hoàn tất đầu tiên: Approved", () => {
+    const medicaid = [
+      stage("todo", "To Do", 5),
+      stage("proc", "In processing", 30),
+      stage("ok", "Approved", 70, { is_terminal: true }),
+      stage("no", "Denied", 80, { is_terminal: true }),
+      stage("cx", "Cancelled", 90, { is_terminal: true }),
+    ];
+    expect(findEnrolledStage(medicaid)?.label).toBe("Approved");
+    expect([...reachedEnrolledStageIds(medicaid)]).toEqual(["ok"]);
   });
 
   it("tính stage có số ≥ 6 trừ Terminated (đóng deal); stage không số không tính dù đứng sau", () => {
@@ -177,5 +190,43 @@ describe("carrierFamily", () => {
       "Harbor Health": { family: "Harbor Health", product: null },
       Kaiser: { family: "Kaiser", product: null },
     });
+  });
+});
+
+describe("orderStages", () => {
+  it("follows the admin order (position), not the label, for unnumbered stages", () => {
+    // Bộ stage Other Service thật (2026-12-01): theo chữ cái sẽ ra Cancelled đứng đầu.
+    const other = [
+      stage("c", "Cancelled", 40, { is_terminal: true }),
+      stage("e", "Enrolled", 30),
+      stage("id", "ID card Done", 60, { is_terminal: true }),
+      stage("nq", "Need quote", 10),
+      stage("r", "Ready to Enroll", 50),
+    ];
+    expect(orderStages(other).map((s) => s.label)).toEqual(["Need quote", "Enrolled", "Cancelled", "Ready to Enroll", "ID card Done"]);
+  });
+});
+
+describe("completed / dead-end final stages", () => {
+  it("works from the Final flag for every program", () => {
+    const final = { is_terminal: true };
+    const cases: [string, boolean, string, "done" | "dead" | "open"][] = [
+      ["aca", true, "10-ID card done", "done"],
+      ["aca", true, "11-ID card unavailable", "dead"],
+      ["aca", true, "12-Terminated", "dead"],
+      ["aca", false, "Can not contact", "open"],
+      ["medicare", false, "10-ID card unavailable", "dead"],
+      ["medicaid", true, "Approved", "done"],
+      ["medicaid", true, "Denied", "dead"],
+      ["medicaid", true, "Expired", "dead"],
+      ["other_service", true, "ID card Done", "done"],
+      ["other_service", true, "Cancelled", "dead"],
+      ["other_service", false, "Enrolled", "open"],
+    ];
+    for (const [program, terminal, label, expected] of cases) {
+      const s = stage(label, label, 0, terminal ? final : {});
+      const got = isCompletedStage(s) ? "done" : isDeadEndStage(s) ? "dead" : "open";
+      expect(`${program} ${label} ${got}`).toBe(`${program} ${label} ${expected}`);
+    }
   });
 });

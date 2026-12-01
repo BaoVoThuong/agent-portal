@@ -38,6 +38,11 @@ const NOT_SET_COLOR = "#d5dbe3";
 
 type TooltipItem = { dataIndex: number; marker: string; seriesName: string; value: number | null; name?: string; percent?: number };
 
+/** Tên ngắn của mốc thành công cho chú thích: "6-Enrolled-1stpayment done" → "Enrolled", Medicaid → "Approved". */
+function milestoneName(enrolledLabel: string | null): string {
+  return enrolledLabel?.replace(/^\d+\s*-\s*/, "").split(/\s*[-–]\s*/)[0].trim() || "Enrolled";
+}
+
 /** Số hồ sơ tối thiểu của một tuần để vẽ điểm tỉ lệ Enrolled. */
 export const MIN_RATE_SAMPLE = 5;
 const pct = (part: number, total: number) => (total ? `${Math.round((part / total) * 100)}%` : "—");
@@ -169,11 +174,13 @@ export function CohortChart({ cohort, enrolledLabel, fill }: { cohort: AcaOvervi
     const points = cohort.points;
     if (points.length === 0) return null;
     const reachedName = enrolledLabel ? `Reached ${enrolledLabel}` : "Reached Enrolled";
+    const lostName = `Closed before ${milestoneName(enrolledLabel)}`;
+    const rateName = `${milestoneName(enrolledLabel)} rate`;
     // Tuần dưới MIN_RATE_SAMPLE hồ sơ thì bỏ điểm tỉ lệ: 1/1 = 100% chỉ làm nhiễu.
     const rates = points.map((p) => (p.created >= MIN_RATE_SAMPLE ? Math.round((p.reached / p.created) * 1000) / 10 : null));
     return {
       animationDuration: 400,
-      legend: { ...LEGEND_STYLE, data: [reachedName, "Still in progress", "Closed before Enrolled", "Enrolled rate"] },
+      legend: { ...LEGEND_STYLE, data: [reachedName, "Still in progress", lostName, rateName] },
       grid: { left: 16, right: 16, top: 36, bottom: 62, containLabel: true },
       xAxis: {
         type: "category" as const,
@@ -198,7 +205,7 @@ export function CohortChart({ cohort, enrolledLabel, fill }: { cohort: AcaOvervi
         },
         {
           type: "value" as const,
-          name: "enrolled rate",
+          name: rateName.toLowerCase(),
           nameTextStyle: { ...AXIS_NAME_STYLE, align: "right" as const },
           min: 0,
           max: 100,
@@ -218,7 +225,7 @@ export function CohortChart({ cohort, enrolledLabel, fill }: { cohort: AcaOvervi
               tooltipRow(
                 item.marker,
                 item.seriesName,
-                item.seriesName === "Enrolled rate"
+                item.seriesName === rateName
                   ? item.value == null ? "—" : `${item.value}%`
                   : formatChartCount(Number(item.value)),
               ),
@@ -230,7 +237,7 @@ export function CohortChart({ cohort, enrolledLabel, fill }: { cohort: AcaOvervi
         { name: reachedName, type: "bar" as const, stack: "cohort", barMaxWidth: 40, data: points.map((p) => p.reached), itemStyle: { color: OUTCOME_COLORS.reached } },
         { name: "Still in progress", type: "bar" as const, stack: "cohort", data: points.map((p) => p.inProgress), itemStyle: { color: OUTCOME_COLORS.inProgress } },
         {
-          name: "Closed before Enrolled",
+          name: lostName,
           type: "bar" as const,
           stack: "cohort",
           data: points.map((p) => p.lost),
@@ -245,7 +252,7 @@ export function CohortChart({ cohort, enrolledLabel, fill }: { cohort: AcaOvervi
           },
         },
         {
-          name: "Enrolled rate",
+          name: rateName,
           type: "line" as const,
           yAxisIndex: 1,
           smooth: 0.2,
@@ -269,10 +276,11 @@ export function OutcomeBarChart({ rows, ariaLabel, enrolledLabel, fill }: { rows
   const option = useMemo(() => {
     if (rows.length === 0) return null;
     const reachedName = enrolledLabel ? `Reached ${enrolledLabel}` : "Reached Enrolled";
+    const lostName = `Closed before ${milestoneName(enrolledLabel)}`;
     const totals = rows.map((row) => row.total);
     return {
       animationDuration: 400,
-      legend: { ...LEGEND_STYLE, data: [reachedName, "Still in progress", "Closed before Enrolled"] },
+      legend: { ...LEGEND_STYLE, data: [reachedName, "Still in progress", lostName] },
       grid: { left: 8, right: 88, top: 8, bottom: 40, containLabel: true },
       xAxis: valueAxis(Math.max(...totals, 1) * 1.1),
       yAxis: categoryAxis(rows.map((row) => row.label)),
@@ -291,7 +299,7 @@ export function OutcomeBarChart({ rows, ariaLabel, enrolledLabel, fill }: { rows
       series: [
         { name: reachedName, type: "bar" as const, stack: "total", barMaxWidth: 18, data: rows.map((row) => row.reached), itemStyle: { color: OUTCOME_COLORS.reached } },
         { name: "Still in progress", type: "bar" as const, stack: "total", data: rows.map((row) => row.inProgress), itemStyle: { color: OUTCOME_COLORS.inProgress } },
-        { name: "Closed before Enrolled", type: "bar" as const, stack: "total", data: rows.map((row) => row.lost), itemStyle: { color: OUTCOME_COLORS.lost } },
+        { name: lostName, type: "bar" as const, stack: "total", data: rows.map((row) => row.lost), itemStyle: { color: OUTCOME_COLORS.lost } },
         totalLabelSeries(totals, (i) => `${formatChartCount(totals[i])} · ${pct(rows[i].reached, rows[i].total)}`),
       ],
     };

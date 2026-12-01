@@ -104,6 +104,8 @@ function StatCell({ label, value, detail, hue = MUTED }: { label: string; value:
   );
 }
 
+const OUTCOME_COLUMNS: Record<number, string> = { 2: "sm:grid-cols-2", 3: "sm:grid-cols-3", 4: "sm:grid-cols-4", 5: "sm:grid-cols-5" };
+
 function StatStrip({ title, caption, children, columns }: { title: string; caption: string; children: React.ReactNode; columns: string }) {
   return (
     <section aria-label={title} className={`${CARD_CLASS} overflow-hidden`}>
@@ -169,6 +171,20 @@ export function AcaOverviewScorecards({
     { label: "Open enrollments", value: formatInt(scorecards.open), hue: VIOLET, kind: "int", points: series.inProgress, note: "not in a final stage", customers: households ? null : undefined },
   ];
 
+  // Tối đa 3 ô stage kết thúc; dư thì gộp vào ô cuối để hàng không quá 5 ô.
+  const deadEnds = scorecards.deadEndStages;
+  const outcomeCells =
+    deadEnds.length <= 3
+      ? deadEnds.map((stage) => ({ label: stage.label, count: stage.count, detail: "Final outcome" }))
+      : [
+          ...deadEnds.slice(0, 2).map((stage) => ({ label: stage.label, count: stage.count, detail: "Final outcome" })),
+          {
+            label: "Other final",
+            count: deadEnds.slice(2).reduce((sum, stage) => sum + stage.count, 0),
+            detail: deadEnds.slice(2).map((stage) => `${stage.label} ${formatInt(stage.count)}`).join(" · "),
+          },
+        ];
+
   const attention: { label: string; value: number; detail: string }[] = [
     { label: `No activity ≥ ${thresholdDays}d`, value: scorecards.noActivity, detail: "No work activity" },
     { label: `Stage wait ≥ ${thresholdDays}d`, value: scorecards.stuckInStage, detail: "Waiting too long in stage" },
@@ -187,15 +203,25 @@ export function AcaOverviewScorecards({
       </div>
 
       <div className="grid gap-3">
-        <StatStrip title="Outcomes & flow" caption="Final stages, speed and team load." columns="grid-cols-2 sm:grid-cols-4">
-          <StatCell label="Completed" value={formatInt(scorecards.done)} detail="Reached ID card done" hue={AQUA} />
-          <StatCell label="ID card unavailable" value={formatInt(scorecards.cannotGetIdCard)} detail="Final outcome" hue={scorecards.cannotGetIdCard ? CRITICAL : MUTED} />
-          <StatCell label="Terminated" value={formatInt(scorecards.terminated)} detail="Final outcome" hue={scorecards.terminated ? CRITICAL : MUTED} />
-          <StatCell
-            label="Time to completion"
-            value={scorecards.medianTimeToDoneDays == null ? "—" : formatDays(scorecards.medianTimeToDoneDays)}
-            detail={scorecards.medianTimeToDoneDays == null ? "Not enough samples" : "Median, created → done"}
-          />
+        <StatStrip title="Outcomes & flow" caption="Final stages, speed and team load." columns="grid-cols-1">
+          {/* Hàng kết quả: số ô theo stage kết thúc của từng chương trình (ACA/Medicare 4, Medicaid 5, Other Service 3). */}
+          <div className={`grid grid-cols-2 ${OUTCOME_COLUMNS[outcomeCells.length + 2] ?? "sm:grid-cols-4"}`}>
+            <StatCell
+              label="Completed"
+              value={formatInt(scorecards.done)}
+              detail={scorecards.completedStageLabels.length ? `Reached ${scorecards.completedStageLabels.join(" / ")}` : "No completed stage"}
+              hue={AQUA}
+            />
+            {outcomeCells.map((cell) => (
+              <StatCell key={cell.label} label={cell.label} value={formatInt(cell.count)} detail={cell.detail} hue={cell.count ? CRITICAL : MUTED} />
+            ))}
+            <StatCell
+              label="Time to completion"
+              value={scorecards.medianTimeToDoneDays == null ? "—" : formatDays(scorecards.medianTimeToDoneDays)}
+              detail={scorecards.medianTimeToDoneDays == null ? "Not enough samples" : "Median, created → done"}
+            />
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4">
           <StatCell label="Open age" value={formatDays(scorecards.medianOpenAgeDays)} detail="Median since created" />
           <StatCell label="Time in current stage" value={formatDays(scorecards.medianTimeInCurrentStageDays)} detail="Median, open enrollments" />
           <StatCell
@@ -208,6 +234,7 @@ export function AcaOverviewScorecards({
             value={scorecards.avgTasksPerPerson == null ? "—" : scorecards.avgTasksPerPerson.toFixed(1)}
             detail={`${formatInt(scorecards.activePeople)} owners with open work`}
           />
+          </div>
         </StatStrip>
 
         <StatStrip title="Attention signals" caption="Where enrollment work needs review first." columns="grid-cols-2 sm:grid-cols-3 2xl:grid-cols-6">
