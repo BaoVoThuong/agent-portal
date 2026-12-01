@@ -1,14 +1,21 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { etagFor, ifNoneMatchHits, jsonWithEtag } from "@/lib/http/json-etag";
 import { fetchJsonWithEtag, type EtagSnapshot } from "@/lib/http/etag-fetch";
+import { LIST_ETAG_HEADER } from "@/lib/http/list-etag-header";
 
 function get(headers: Record<string, string> = {}) {
   return new Request("https://portal.test/api/list", { headers });
 }
 
 describe("jsonWithEtag", () => {
+  let info: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    info = vi.spyOn(console, "info").mockImplementation(() => {});
+  });
+  afterEach(() => info.mockRestore());
+
   it("returns the JSON body with an ETag the first time", async () => {
-    const response = jsonWithEtag(get(), { rows: [1, 2] });
+    const response = jsonWithEtag(get(), { rows: [1, 2] }, "test-list");
 
     expect(response.status).toBe(200);
     expect(response.headers.get("ETag")).toBe(etagFor(JSON.stringify({ rows: [1, 2] })));
@@ -17,21 +24,72 @@ describe("jsonWithEtag", () => {
     expect(await response.json()).toEqual({ rows: [1, 2] });
   });
 
-  it("returns 304 with no body when the client already has this exact list", async () => {
+  it("returns 304 with no body when If-None-Match carries this exact list", async () => {
     const etag = etagFor(JSON.stringify({ rows: [1, 2] }));
-    const response = jsonWithEtag(get({ "If-None-Match": etag }), { rows: [1, 2] });
+    const response = jsonWithEtag(get({ "If-None-Match": etag }), { rows: [1, 2] }, "test-list");
 
     expect(response.status).toBe(304);
     expect(response.headers.get("ETag")).toBe(etag);
     expect(await response.text()).toBe("");
   });
 
+  // Vercel's CDN answers If-None-Match itself and does not pass it to the
+  // function (measured 23/11/2026), so the tag must also travel in our header.
+  it("returns 304 when only X-List-ETag carries the tag", async () => {
+    const etag = etagFor(JSON.stringify({ rows: [1, 2] }));
+    const response = jsonWithEtag(
+      get({ [LIST_ETAG_HEADER]: etag }),
+      { rows: [1, 2] },
+      "test-list",
+    );
+
+    expect(response.status).toBe(304);
+    expect(await response.text()).toBe("");
+  });
+
+  it("matches the weak form in X-List-ETag too", async () => {
+    const etag = etagFor(JSON.stringify({ rows: [1] }));
+    const response = jsonWithEtag(
+      get({ [LIST_ETAG_HEADER]: `W/${etag}` }),
+      { rows: [1] },
+      "test-list",
+    );
+
+    expect(response.status).toBe(304);
+  });
+
   it("sends the full body again once the list changed", async () => {
     const stale = etagFor(JSON.stringify({ rows: [1, 2] }));
-    const response = jsonWithEtag(get({ "If-None-Match": stale }), { rows: [1, 2, 3] });
+    const response = jsonWithEtag(
+      get({ "If-None-Match": stale, [LIST_ETAG_HEADER]: stale }),
+      { rows: [1, 2, 3] },
+      "test-list",
+    );
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ rows: [1, 2, 3] });
+  });
+
+  it("logs, per header, whether it reached the function and matched, never the tag", () => {
+    const etag = etagFor(JSON.stringify({ rows: [1] }));
+
+    jsonWithEtag(get({ [LIST_ETAG_HEADER]: etag }), { rows: [1] }, "enrollment-list");
+    jsonWithEtag(get({ "If-None-Match": '"old"' }), { rows: [1] }, "tasks-list");
+    jsonWithEtag(get(), { rows: [1] }, "tasks-list");
+    // Two headers that disagree: the log must say which one produced the 304.
+    jsonWithEtag(
+      get({ [LIST_ETAG_HEADER]: '"old"', "If-None-Match": etag }),
+      { rows: [1] },
+      "tasks-list",
+    );
+
+    expect(info.mock.calls.map((call) => call[0])).toEqual([
+      "[list-etag] route=enrollment-list x=hit inm=absent",
+      "[list-etag] route=tasks-list x=absent inm=miss",
+      "[list-etag] route=tasks-list x=absent inm=absent",
+      "[list-etag] route=tasks-list x=miss inm=hit",
+    ]);
+    expect(JSON.stringify(info.mock.calls)).not.toContain(etag);
   });
 });
 
@@ -71,6 +129,11 @@ describe("fetchJsonWithEtag", () => {
     return new Headers(init?.headers).get("If-None-Match");
   }
 
+  function sentListEtag(fetchMock: ReturnType<typeof stubFetch>, call: number) {
+    const init = fetchMock.mock.calls[call]?.[1];
+    return new Headers(init?.headers).get(LIST_ETAG_HEADER);
+  }
+
   it("re-reads the saved body on 304, as a fresh 200 would", async () => {
     const fetchMock = stubFetch(
       new Response('{"rows":[1]}', { status: 200, headers: { ETag: 'W/"v1"' } }),
@@ -83,6 +146,8 @@ describe("fetchJsonWithEtag", () => {
 
     expect(sentIfNoneMatch(fetchMock, 0)).toBeNull();
     expect(sentIfNoneMatch(fetchMock, 1)).toBe('W/"v1"');
+    expect(sentListEtag(fetchMock, 0)).toBeNull();
+    expect(sentListEtag(fetchMock, 1)).toBe('W/"v1"');
     expect(first).toEqual({ ok: true, status: 200, data: { rows: [1] } });
     expect(second).toEqual({ ok: true, status: 200, data: { rows: [1] } });
     // Mỗi lần là object mới, như response.json() trước đây.
@@ -100,6 +165,7 @@ describe("fetchJsonWithEtag", () => {
     const result = await fetchJsonWithEtag("/api/list?program=medicare", "medicare", slot);
 
     expect(sentIfNoneMatch(fetchMock, 1)).toBeNull();
+    expect(sentListEtag(fetchMock, 1)).toBeNull();
     expect(result.data).toEqual({ rows: ["medicare"] });
     expect(slot.current?.key).toBe("medicare");
   });

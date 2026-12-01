@@ -122,7 +122,7 @@ export async function GET(request: Request) {
       fetchEnrollmentRecords(program, scope),
     );
     // Poll mà danh sách không đổi → 304 không body (xem lib/http/json-etag).
-    const response = jsonWithEtag(request, { records });
+    const response = jsonWithEtag(request, { records }, "enrollment-list");
     response.headers.set("Server-Timing", timing.headerValue());
     timing.log(response.status);
     return response;

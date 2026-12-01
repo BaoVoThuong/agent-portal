@@ -6,6 +6,12 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-01 — ETag của list Enrollment/Task về tới function (cắt Fast Origin Transfer)
+
+- Đo 23/11: với `GET /api/enrollment` và `GET /api/tasks`, CDN của Vercel trả 304 cho trình duyệt (~60% lượt), nhưng function luôn trả 200 kèm nguyên list (~230 KB / ~190 KB), vì `If-None-Match` không được chuyển vào function. Vercel tính Fast Origin Transfer ở chặng function → CDN, nên bản ETag ngày 14/11 không giảm tiền.
+- Client (`lib/http/etag-fetch.ts`) gửi ETag bằng cả `If-None-Match` lẫn header riêng `X-List-ETag` (`lib/http/list-etag-header.ts`). Server (`lib/http/json-etag.ts`) khớp ở header nào cũng trả 304 không body. Ngoài cách đọc header, không đổi gì: vẫn đọc DB và kiểm quyền đủ mỗi lượt, ETag vẫn là sha1 của JSON theo đúng người xem.
+- Mỗi lượt ghi một dòng `[list-etag] route=<enrollment-list|tasks-list> x=<absent|miss|hit> inm=<absent|miss|hit>` (`x` = `X-List-ETag`, `inm` = `If-None-Match`; không có ETag, email hay dữ liệu), để kiểm sau deploy header nào về tới function và header nào tạo ra 304.
+
 ## 2026-12-01 — Overview cho Medicare, Medicaid, Other Service
 
 - Overview của mọi chương trình mặc định **toàn thời gian** (trước Medicare/Medicaid/Other Service mặc định "tháng này" — hôm 01/12 chỉ ra hồ sơ tạo trong ngày); phạm vi mặc định do bộ lọc Year (năm plan đang mở bán) lo, giống ACA.

@@ -93,7 +93,11 @@ export async function GET(request: Request) {
     // là không có gì. Nhánh 503 TASK_LIST_TRUNCATED dưới đây chỉ còn phục vụ
     // đường legacy.
     // Poll mà danh sách không đổi → 304 không body (xem lib/http/json-etag).
-    const response = jsonWithEtag(request, { tasks: page.tasks, truncated: page.truncated });
+    const response = jsonWithEtag(
+      request,
+      { tasks: page.tasks, truncated: page.truncated },
+      "tasks-list",
+    );
     response.headers.set("Server-Timing", timing.headerValue());
     timing.log(response.status);
     return response;
