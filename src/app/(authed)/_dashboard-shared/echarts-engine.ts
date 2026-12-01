@@ -18,10 +18,12 @@ export function loadEchartsEngine() {
         charts.LineChart,
         charts.LinesChart,
         charts.MapChart,
+        charts.PieChart,
         charts.ScatterChart,
         components.GeoComponent,
         components.GridComponent,
         components.LegendComponent,
+        components.TitleComponent,
         components.TooltipComponent,
         renderers.CanvasRenderer,
       ]);

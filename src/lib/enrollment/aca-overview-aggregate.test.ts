@@ -43,7 +43,11 @@ describe("ACA overview primitives", () => {
     expect(snapshot.actions.map((row) => row.recordId)).toEqual(["unassigned", "open"]);
     expect(snapshot.actions.find((row) => row.recordId === "open")?.stageColor).toBe("#123456");
     expect(snapshot.stageTable.find((row) => row.stageId === "cc")?.inStage).toBe(1);
-    expect(snapshot.stageTable.find((row) => row.stageId === "open")?.inStage).toBe(1);
+    // Stage details đếm mọi deal ở stage (2026-12-01), deal chưa giao nằm ở cột No owner.
+    expect(snapshot.stageTable.find((row) => row.stageId === "open")?.inStage).toBe(2);
+    expect(snapshot.stageTable.find((row) => row.stageId === "open")?.noOwnerCount).toBe(1);
+    expect(snapshot.stageTable.find((row) => row.stageId === "cc")?.noOwnerCount).toBeNull();
+    expect(snapshot.stageTable.some((row) => row.stageLabel === "0-Unassigned")).toBe(false);
     expect(snapshot.matrix.rows).toHaveLength(2);
     expect(snapshot.queue[0]?.email).toBe("a@example.com");
   });

@@ -24,3 +24,13 @@ export function resolveEnrollmentYearFilterValue(
       : undefined;
   return normalizeYear(optionLabel ?? value);
 }
+
+/** Cột Year của một chương trình: cột tự thêm (không phải hệ thống) có chữ "year" trong key/nhãn. */
+export function isYearTableColumn(column: { key: string; label: string }): boolean {
+  return `${column.key} ${column.label}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .includes("year");
+}

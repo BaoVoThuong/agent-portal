@@ -1,143 +1,221 @@
-import type { ReactNode } from "react";
-import type { AcaOverviewSnapshot } from "@/lib/enrollment/aca-overview-types";
+"use client";
 
-type Tone = "default" | "good" | "warning" | "danger" | "accent";
+// Thẻ số của Overview theo kiểu Dashboard (P&C / Health): hàng thẻ lớn có
+// sparkline theo tuần tạo, dải số phụ, rồi dải cảnh báo.
+import { useMemo } from "react";
+import { AQUA, BLUE, CARD_CLASS, CRITICAL, ORANGE, VIOLET, type Hue } from "../../_dashboard-shared/PcOverviewScoreCards";
+import { PcOverviewSparkline } from "../../_dashboard-shared/PcOverviewSparkline";
+import type { PcMetricKind, PcMetricPoint } from "../../_dashboard-shared/pc-overview-metrics";
+import { MIN_RATE_SAMPLE } from "./AcaOverviewCharts";
+import type { AcaOverviewCohort, AcaOverviewSnapshot } from "@/lib/enrollment/aca-overview-types";
 
-const TONE_CLASS: Record<Tone, string> = {
-  default: "text-[#172b4d]",
-  good: "text-emerald-700",
-  warning: "text-amber-700",
-  danger: "text-rose-700",
-  accent: "text-[#0c66e4]",
-};
+const LABEL_CLASS = "text-[13px] font-semibold text-slate-600";
+const MUTED: Hue = { text: "#334155", mark: "#94a3b8" };
 
-type ScorecardTileProps = {
+const formatInt = (value: number) => Math.round(value).toLocaleString("en-US");
+const formatPct = (value: number | null) => (value == null ? "—" : `${value.toFixed(1)}%`);
+const formatDays = (value: number | null) => (value == null ? "—" : `${Number.isInteger(value) ? value : value.toFixed(1)}d`);
+
+type HeroSpec = {
   label: string;
-  value: string | number;
-  detail?: string;
-  tone?: Tone;
+  value: string;
+  hue: Hue;
+  kind: PcMetricKind;
+  points: PcMetricPoint[];
+  note: string;
+  /**
+   * Số khách (tổng Household number) kèm số deal chưa điền. null = chừa dòng
+   * trống cho thẳng hàng với thẻ có số khách; undefined = không có dòng này.
+   */
+  customers?: { value: number; missing: number } | null;
 };
 
-function ScorecardTile({ label, value, detail, tone = "default" }: ScorecardTileProps) {
-  const isLongValue = typeof value === "string" && value.length > 8;
+function peakOf(points: PcMetricPoint[]): PcMetricPoint | null {
+  return points.reduce<PcMetricPoint | null>((best, p) => (!best || p.value > best.value ? p : best), null);
+}
 
+function HeroTile({ spec, unit }: { spec: HeroSpec; unit: string }) {
+  const latest = spec.points.at(-1) ?? null;
+  const peak = peakOf(spec.points);
+  const show = (value: number) => (spec.kind === "pct" ? `${value.toFixed(1)}%` : formatInt(value));
   return (
-    <div className="flex min-w-0 min-h-[6.25rem] flex-col border-r border-b border-[#e6eaf0] px-4 py-3 last:border-r-0 sm:px-4">
-      <div className="line-clamp-2 min-h-[1.75rem] text-[10px] font-semibold uppercase leading-4 tracking-[0.08em] text-[#667085]">
-        {label}
+    <article className={`${CARD_CLASS} flex flex-col px-[18px] pb-3.5 pt-4 max-md:p-3`}>
+      <div className={LABEL_CLASS}>{spec.label}</div>
+      <div className="mt-1.5 flex items-baseline gap-2">
+        <span className="text-[34px] font-bold leading-[1.1] max-md:text-2xl" style={{ color: spec.hue.text }}>
+          {spec.value}
+        </span>
+        <span className="truncate text-xs text-slate-500">{spec.note}</span>
       </div>
-      <div className={`mt-0.5 text-center ${isLongValue ? "text-base leading-5" : "text-[1.6rem] leading-7"} font-bold ${TONE_CLASS[tone]}`}>
+      {/* Khối số khách cố định 2 dòng (h-9) ở mọi thẻ để sparkline thẳng hàng. */}
+      {spec.customers ? (
+        <div className="mt-1 h-9 text-xs leading-[18px] text-slate-500">
+          <div className="truncate">
+            <b className="text-[15px] font-bold text-slate-800">{formatInt(spec.customers.value)}</b> customers (household number)
+          </div>
+          {spec.customers.missing ? (
+            <div className="truncate font-semibold text-[#b54708]" title="Deals with an empty Household number count as 0">
+              {formatInt(spec.customers.missing)} deals not filled (counted as 0)
+            </div>
+          ) : null}
+        </div>
+      ) : spec.customers === null ? (
+        <div className="mt-1 h-9" aria-hidden />
+      ) : null}
+      {spec.points.length > 1 ? (
+        <PcOverviewSparkline
+          className="mt-2.5 h-[74px] w-full"
+          color={spec.hue.mark}
+          kind={spec.kind}
+          label={spec.label}
+          points={spec.points}
+          variant={spec.kind === "pct" ? "spark" : "calm"}
+        />
+      ) : (
+        <div className="mt-2.5 h-[74px]" />
+      )}
+      <div className="mt-2 flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-xs text-slate-500">
+        {latest ? (
+          <span>
+            <i className="mr-[5px] inline-block size-2 rounded-full bg-white" style={{ boxShadow: `inset 0 0 0 2px ${spec.hue.mark}` }} />
+            {unit} {latest.label} · <b className="font-semibold text-slate-900">{show(latest.value)}</b>
+          </span>
+        ) : null}
+        {peak ? (
+          <span>
+            <i className="mr-[5px] inline-block size-2 rounded-full" style={{ backgroundColor: spec.hue.mark }} />
+            Peak {peak.label} · <b className="font-semibold text-slate-900">{show(peak.value)}</b>
+          </span>
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+function StatCell({ label, value, detail, hue = MUTED }: { label: string; value: string; detail: string; hue?: Hue }) {
+  return (
+    <div className="min-w-0 border-b border-r border-slate-200 px-[18px] py-3.5 max-md:p-3">
+      <div className={`${LABEL_CLASS} truncate`} title={label}>{label}</div>
+      <span className="mb-[3px] mt-[5px] block text-[25px] font-bold leading-[1.1]" style={{ color: hue.text }}>
         {value}
-      </div>
-      {detail ? <div className="mt-auto line-clamp-2 pt-0.5 text-[11px] leading-4 text-[#667085]">{detail}</div> : null}
+      </span>
+      <div className="truncate text-xs text-slate-500" title={detail}>{detail}</div>
     </div>
   );
 }
 
-function ScorecardGroup({
-  title,
-  description,
-  children,
-  columns,
-}: {
-  title: string;
-  description: string;
-  children: ReactNode;
-  columns: string;
-}) {
+function StatStrip({ title, caption, children, columns }: { title: string; caption: string; children: React.ReactNode; columns: string }) {
   return (
-    <section
-      aria-label={title}
-      className="overflow-hidden rounded-xl border border-[#dbe2eb] bg-white shadow-[0_1px_2px_rgba(22,35,58,0.04)]"
-    >
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-[#e6eaf0] border-l-4 border-l-[#0c66e4] px-4 py-2.5 sm:px-5">
-        <h2 className="text-[15px] font-bold text-[#172b4d]">{title}</h2>
-        <p className="text-[11px] text-[#667085]">{description}</p>
+    <section aria-label={title} className={`${CARD_CLASS} overflow-hidden`}>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-slate-200 px-[18px] py-2.5">
+        <h2 className="text-[15px] font-bold text-slate-900">{title}</h2>
+        <p className="text-xs text-slate-500">{caption}</p>
       </div>
-      <div className={`grid ${columns}`}>{children}</div>
+      {/* -mb-px -mr-px giấu viền dưới/phải của hàng ô cuối. */}
+      <div className={`-mb-px -mr-px grid ${columns}`}>{children}</div>
     </section>
   );
 }
 
-function AttentionTile({
-  label,
-  value,
-  detail,
-}: {
-  label: string;
-  value: number;
-  detail: string;
-}) {
-  return (
-    <div className="flex min-w-0 min-h-[6rem] flex-col border-r border-b border-[#e6eaf0] px-4 py-3 sm:px-4">
-      <div className="line-clamp-2 min-h-[1.75rem] text-[10px] font-semibold uppercase leading-4 tracking-[0.08em] text-[#667085]">{label}</div>
-      <div className={`mt-0.5 text-center text-[1.6rem] font-bold leading-7 ${value ? "text-rose-700" : "text-emerald-700"}`}>
-        {value}
-      </div>
-      <div className="mt-auto line-clamp-2 pt-0.5 text-[11px] leading-4 text-[#667085]">{detail}</div>
-    </div>
-  );
+function cohortSeries(cohort: AcaOverviewCohort) {
+  return {
+    created: cohort.points.map((p) => ({ label: p.label, value: p.created })),
+    reached: cohort.points.map((p) => ({ label: p.label, value: p.reached })),
+    inProgress: cohort.points.map((p) => ({ label: p.label, value: p.inProgress })),
+    rate: cohort.points.filter((p) => p.created >= MIN_RATE_SAMPLE).map((p) => ({ label: p.label, value: Math.round((p.reached / p.created) * 1000) / 10 })),
+  };
 }
 
 export function AcaOverviewScorecards({
   scorecards,
+  cohort,
   thresholdDays,
 }: {
   scorecards: AcaOverviewSnapshot["scorecards"];
+  cohort: AcaOverviewCohort;
   thresholdDays: number;
 }) {
-  const formatDays = (value: number | null) =>
-    value == null ? "—" : `${Number.isInteger(value) ? value : value.toFixed(1)}d`;
-  const formatMeasuredDays = (value: number | null) =>
-    value == null ? "Not enough samples" : formatDays(value);
+  const series = useMemo(() => cohortSeries(cohort), [cohort]);
+  const unit = cohort.granularity === "week" ? "Week of" : "";
+  const reached = scorecards.reachedEnrolled;
+  const enrolledName = scorecards.enrolledStageLabel ?? "Enrolled";
+  const rate = reached != null && scorecards.totalTasks ? (reached / scorecards.totalTasks) * 100 : null;
+
+  const households = scorecards.households;
+  const heroes: HeroSpec[] = [
+    {
+      label: "Total enrollments",
+      value: formatInt(scorecards.totalTasks),
+      hue: BLUE,
+      kind: "int",
+      points: series.created,
+      note: households ? "deals" : "created in period",
+      customers: households ? { value: households.total, missing: households.totalMissing } : undefined,
+    },
+    ...(reached != null
+      ? [
+          {
+            label: `Reached ${enrolledName}`,
+            value: formatInt(reached),
+            hue: AQUA,
+            kind: "int" as const,
+            points: series.reached,
+            note: households ? `deals · ${formatPct(rate)} of total` : `${formatPct(rate)} of total`,
+            customers: !households ? undefined : households.reached != null ? { value: households.reached, missing: households.reachedMissing ?? 0 } : null,
+          },
+          { label: `${enrolledName} rate`, value: formatPct(rate), hue: ORANGE, kind: "pct" as const, points: series.rate, note: "by created week", customers: households ? null : undefined },
+        ]
+      : []),
+    { label: "Open enrollments", value: formatInt(scorecards.open), hue: VIOLET, kind: "int", points: series.inProgress, note: "not in a final stage", customers: households ? null : undefined },
+  ];
+
+  const attention: { label: string; value: number; detail: string }[] = [
+    { label: `No activity ≥ ${thresholdDays}d`, value: scorecards.noActivity, detail: "No work activity" },
+    { label: `Stage wait ≥ ${thresholdDays}d`, value: scorecards.stuckInStage, detail: "Waiting too long in stage" },
+    { label: "Awaiting QC", value: scorecards.qcPending, detail: "Quality review not complete" },
+    { label: "Past due", value: scorecards.overdue, detail: "Due date has passed" },
+    { label: "Unable to contact", value: scorecards.cantContact, detail: "No route forward" },
+    { label: "Open without an owner", value: scorecards.unassigned, detail: "No enrollment owner" },
+  ];
+
   return (
     <div className="space-y-3">
-      <section
-        aria-label="Enrollment totals"
-        className="overflow-hidden rounded-xl border border-[#dbe2eb] bg-white shadow-[0_1px_2px_rgba(22,35,58,0.04)]"
-      >
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
-          <ScorecardTile label="Total enrollments" value={scorecards.totalTasks} detail="Active records in cohort" />
-          <ScorecardTile label="Open enrollments" value={scorecards.open} detail="Not in a terminal stage" />
-          <ScorecardTile label="Completed enrollments" value={scorecards.done} detail="Reached ID card done" tone="good" />
-          <ScorecardTile label="ID card unavailable" value={scorecards.cannotGetIdCard} detail="Blocked at this outcome" tone="danger" />
-          <ScorecardTile label="Terminated enrollments" value={scorecards.terminated} detail="Reached terminated stage" tone="danger" />
-          <ScorecardTile label="Open without an owner" value={scorecards.unassigned} detail="No enrollment owner assigned" tone={scorecards.unassigned ? "accent" : "good"} />
-        </div>
-      </section>
+      <div className={`grid gap-3 sm:grid-cols-2 ${heroes.length === 4 ? "xl:grid-cols-4" : "xl:grid-cols-2"}`}>
+        {heroes.map((spec) => (
+          <HeroTile key={spec.label} spec={spec} unit={unit} />
+        ))}
+      </div>
 
-      <ScorecardGroup
-        title="Attention signals"
-        description="Signals that show where enrollment work needs review first."
-        columns="grid-cols-2 xl:grid-cols-5"
-      >
-        <AttentionTile label={`No recent activity ≥ ${thresholdDays}d`} value={scorecards.noActivity} detail="No work activity" />
-        <AttentionTile label={`Stage wait exceeds ${thresholdDays} days`} value={scorecards.stuckInStage} detail="Waiting too long in the current stage" />
-        <AttentionTile label="Awaiting QC review" value={scorecards.qcPending} detail="Quality review is not complete" />
-        <AttentionTile label="Past due" value={scorecards.overdue} detail="Due date has passed" />
-        <AttentionTile label="Unable to contact" value={scorecards.cantContact} detail="No route forward" />
-      </ScorecardGroup>
+      <div className="grid gap-3">
+        <StatStrip title="Outcomes & flow" caption="Final stages, speed and team load." columns="grid-cols-2 sm:grid-cols-4">
+          <StatCell label="Completed" value={formatInt(scorecards.done)} detail="Reached ID card done" hue={AQUA} />
+          <StatCell label="ID card unavailable" value={formatInt(scorecards.cannotGetIdCard)} detail="Final outcome" hue={scorecards.cannotGetIdCard ? CRITICAL : MUTED} />
+          <StatCell label="Terminated" value={formatInt(scorecards.terminated)} detail="Final outcome" hue={scorecards.terminated ? CRITICAL : MUTED} />
+          <StatCell
+            label="Time to completion"
+            value={scorecards.medianTimeToDoneDays == null ? "—" : formatDays(scorecards.medianTimeToDoneDays)}
+            detail={scorecards.medianTimeToDoneDays == null ? "Not enough samples" : "Median, created → done"}
+          />
+          <StatCell label="Open age" value={formatDays(scorecards.medianOpenAgeDays)} detail="Median since created" />
+          <StatCell label="Time in current stage" value={formatDays(scorecards.medianTimeInCurrentStageDays)} detail="Median, open enrollments" />
+          <StatCell
+            label="Slowest stage"
+            value={scorecards.slowestStage ? formatDays(scorecards.slowestStage.medianDays) : "—"}
+            detail={scorecards.slowestStage?.stageLabel ?? "Not enough samples"}
+          />
+          <StatCell
+            label="Open per owner"
+            value={scorecards.avgTasksPerPerson == null ? "—" : scorecards.avgTasksPerPerson.toFixed(1)}
+            detail={`${formatInt(scorecards.activePeople)} owners with open work`}
+          />
+        </StatStrip>
 
-      <ScorecardGroup
-        title="Flow & capacity"
-        description="Throughput, aging, and current team load."
-        columns="grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
-      >
-        <ScorecardTile label="Median time to completion" value={formatMeasuredDays(scorecards.medianTimeToDoneDays)} detail="Created → ID card done" />
-        <ScorecardTile
-          label="Slowest current stage"
-          value={scorecards.slowestStage ? formatDays(scorecards.slowestStage.medianDays) : "Not enough samples"}
-          detail={scorecards.slowestStage?.stageLabel ?? "No measured stage"}
-        />
-        <ScorecardTile label="Median time in current stage" value={formatDays(scorecards.medianTimeInCurrentStageDays)} detail="Open enrollments" />
-        <ScorecardTile label="Median age of open enrollments" value={formatDays(scorecards.medianOpenAgeDays)} detail="Since enrollment created" />
-        <ScorecardTile label="Active team members" value={scorecards.activePeople} detail="Has at least one open enrollment" />
-        <ScorecardTile
-          label="Average open enrollments per owner"
-          value={scorecards.avgTasksPerPerson == null ? "—" : scorecards.avgTasksPerPerson.toFixed(1)}
-          detail="Assigned open ÷ active owners"
-        />
-      </ScorecardGroup>
+        <StatStrip title="Attention signals" caption="Where enrollment work needs review first." columns="grid-cols-2 sm:grid-cols-3 2xl:grid-cols-6">
+          {attention.map((item) => (
+            <StatCell key={item.label} label={item.label} value={formatInt(item.value)} detail={item.detail} hue={item.value ? CRITICAL : AQUA} />
+          ))}
+        </StatStrip>
+      </div>
     </div>
   );
 }

@@ -52,7 +52,7 @@ import {
   refreshEnrollmentDetail,
   setCachedEnrollmentDetail,
 } from "@/lib/enrollment/detail-cache";
-import { resolveEnrollmentYearFilterValue } from "@/lib/enrollment/year-filter";
+import { isYearTableColumn, resolveEnrollmentYearFilterValue } from "@/lib/enrollment/year-filter";
 import {
   ENROLLMENT_MUTATION_SOURCE_HEADER,
   enrollmentReactionTopic,
@@ -531,10 +531,6 @@ function columnTokens(column: Pick<TableColumn, "key" | "label">): string[] {
     .split(/\s+/);
 }
 
-function isYearTableColumn(column: Pick<TableColumn, "key" | "label">): boolean {
-  return columnTokens(column).includes("year");
-}
-
 /**
  * A program without the built-in Caller can keep its own Person column for it
  * (Medicare: "Caller", key caller_2, added 2026-10). The Caller filter then
@@ -965,6 +961,13 @@ export function EnrollmentClient({
       ])
     ) as Record<EnrollmentProgram, TaskDateRangeValue>
   );
+  // Năm user đã chọn trên Overview, riêng từng chương trình (rỗng = mọi năm).
+  // Chưa chọn lần nào thì dùng năm plan mặc định (xem overviewYearsFor bên dưới).
+  const [pickedOverviewYears, setPickedOverviewYears] = useState<Partial<Record<EnrollmentProgram, string[]>>>({});
+  // Agent đang lọc trên Overview (email), riêng từng chương trình; rỗng = mọi agent.
+  const [overviewAgents, setOverviewAgents] = useState<Record<EnrollmentProgram, string[]>>(
+    () => Object.fromEntries(ENROLLMENT_PROGRAMS.map((item) => [item, []])) as unknown as Record<EnrollmentProgram, string[]>
+  );
   // Newest first by default (user decision 2026-10-21).
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({
     key: "createdAt",
@@ -1075,6 +1078,15 @@ export function EnrollmentClient({
     () => enrollmentYearOptions(records, yearColumn, yearOptionLabels),
     [records, yearColumn, yearOptionLabels]
   );
+  // Overview mặc định lọc năm plan đang mở bán (user 2026-12-01: "year mặc định
+  // 2027"). Chỉ khi chương trình có cột Year và năm đó có trong dữ liệu (lúc danh
+  // sách chưa tải thì tạm tin là có).
+  const defaultOverviewYear = String(defaultEnrollmentPlanYear(new Date()));
+  const defaultOverviewYears =
+    yearColumnKey && (yearOptions.length === 0 || yearOptions.some((option) => option.value === defaultOverviewYear))
+      ? [defaultOverviewYear]
+      : [];
+  const overviewYears = { [program]: pickedOverviewYears[program] ?? defaultOverviewYears } as Record<EnrollmentProgram, string[]>;
   // Label source for surfaces that don't get the per-user-filtered list —
   // built from `columns` (already resolves live label/position/Medicare
   // overrides over defaults), never from a second independent derivation.
@@ -2163,6 +2175,14 @@ export function EnrollmentClient({
             onOverviewDateRangeChange={(range) =>
               setOverviewDateRanges((current) => ({ ...current, [program]: range }))
             }
+            overviewYears={overviewYears[program]}
+            onOverviewYearsChange={(years) =>
+              setPickedOverviewYears((current) => ({ ...current, [program]: years }))
+            }
+            overviewAgents={overviewAgents[program]}
+            onOverviewAgentsChange={(agents) =>
+              setOverviewAgents((current) => ({ ...current, [program]: agents }))
+            }
             visibleCount={visibleRecords.length}
             totalCount={records.length}
           />
@@ -2173,10 +2193,12 @@ export function EnrollmentClient({
         <div className="flex min-h-0 min-w-0 flex-1 flex-col pb-6">
           <div className="mx-auto flex min-h-0 w-full max-w-[1480px] flex-1 flex-col">
             <EnrollmentOverview
-              key={`${program}|${overviewDateRange.from}|${overviewDateRange.to}`}
+              key={`${program}|${overviewDateRange.from}|${overviewDateRange.to}|${overviewYears[program].join(",")}|${overviewAgents[program].join(",")}`}
               program={program}
               from={overviewDateRange.from}
               to={overviewDateRange.to}
+              years={overviewYears[program]}
+              agents={overviewAgents[program]}
               isManager={canManageOptions}
               onOpenRecord={openRecordById}
             />
@@ -2411,6 +2433,10 @@ function EnrollmentToolbar({
   onToggleColumn,
   overviewDateRange,
   onOverviewDateRangeChange,
+  overviewYears,
+  onOverviewYearsChange,
+  overviewAgents,
+  onOverviewAgentsChange,
   visibleCount,
   totalCount,
 }: {
@@ -2432,6 +2458,10 @@ function EnrollmentToolbar({
   onToggleColumn: (key: EnrollmentColumnKey) => void;
   overviewDateRange: TaskDateRangeValue;
   onOverviewDateRangeChange: (value: TaskDateRangeValue) => void;
+  overviewYears: string[];
+  onOverviewYearsChange: (years: string[]) => void;
+  overviewAgents: string[];
+  onOverviewAgentsChange: (agents: string[]) => void;
   visibleCount: number;
   totalCount: number;
 }) {
@@ -2505,6 +2535,36 @@ function EnrollmentToolbar({
 
         <div className="flex shrink-0 items-center gap-2 max-md:w-full max-md:flex-wrap">
           {view === "list" ? <PhoneFilterToggle open={phoneFiltersOpen} onToggle={() => setPhoneFiltersOpen((current) => !current)} activeCount={activeFilterCount} /> : null}
+          {view === "overview" && yearColumnKey ? (
+            <TaskSelect
+              label="Year"
+              multi
+              searchable
+              values={overviewYears}
+              options={[{ value: "", label: "All Years" }, ...yearOptions]}
+              placeholder="Year"
+              allValue=""
+              summaryLabel="years"
+              className="w-max min-w-[7.25rem]"
+              buttonClassName={FILTER_SELECT_BUTTON_CLASS}
+              onValuesChange={onOverviewYearsChange}
+            />
+          ) : null}
+          {view === "overview" ? (
+            <TaskSelect
+              label={columnByKey.get("agent")?.label ?? "Agent"}
+              multi
+              searchable
+              values={overviewAgents}
+              options={[{ value: "", label: "All Agents" }, ...agentOptions(agents)]}
+              placeholder={columnByKey.get("agent")?.label ?? "Agent"}
+              allValue=""
+              summaryLabel="agents"
+              className="w-max min-w-[10rem]"
+              buttonClassName={FILTER_SELECT_BUTTON_CLASS}
+              onValuesChange={onOverviewAgentsChange}
+            />
+          ) : null}
           <DateRangeFilter
             from={view === "overview" ? overviewDateRange.from : filters.createdFrom}
             to={view === "overview" ? overviewDateRange.to : filters.createdTo}
@@ -6498,6 +6558,14 @@ function peopleOptions(people: EnrollmentPerson[]) {
     value: person.email,
     label: person.name?.trim() || formatEmailAsName(person.email),
   }));
+}
+
+/**
+ * Năm plan đang mở bán: Open Enrollment Marketplace bắt đầu 1/11 cho năm sau,
+ * nên từ tháng 11 trở đi lấy năm sau.
+ */
+function defaultEnrollmentPlanYear(now: Date): number {
+  return now.getMonth() >= 10 ? now.getFullYear() + 1 : now.getFullYear();
 }
 
 function agentOptions(agents: TaskAgent[]) {

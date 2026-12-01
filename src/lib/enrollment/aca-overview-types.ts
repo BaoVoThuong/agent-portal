@@ -7,6 +7,11 @@ export const ACA_OVERVIEW_DEFAULT_THRESHOLD_DAYS: AcaOverviewThresholdDays = 3;
 
 export type AcaOverviewRecord = {
   id: string;
+  /**
+   * Household number (số người trong hộ). undefined = chương trình không có cột
+   * này; null = có cột nhưng hồ sơ để trống / sai.
+   */
+  household_size?: number | null;
   display_number: string | null;
   client_name: string | null;
   stage_id: string | null;
@@ -23,6 +28,10 @@ export type AcaOverviewRecord = {
   last_work_activity_at: string | null;
   responsible_assigned_at: string | null;
   updated_at?: string | null;
+  carrier_id?: string | null;
+  carrier_ids?: string[] | null;
+  platform_id?: string | null;
+  payment_status_id?: string | null;
 };
 
 export type AcaOverviewPerson = {
@@ -41,6 +50,14 @@ export type AcaOverviewInput = {
   now: Date;
   period?: { from: string; to: string };
   attributedCycles?: readonly AttributedCycleRow[];
+  /**
+   * Hồ sơ đã đến Enrolled: đang ở stage từ Enrolled trở đi, hoặc lịch sử stage
+   * cho thấy từng qua (lịch sử chỉ có từ 2026-08-31). Không truyền = chỉ xét
+   * stage hiện tại.
+   */
+  reachedRecordIds?: ReadonlySet<string>;
+  /** Nhãn option (hãng, platform, payment) theo id, kể cả option đã archive. */
+  optionsById?: ReadonlyMap<string, EnrollmentOption>;
 };
 
 export type AcaOverviewScorecards = {
@@ -51,11 +68,70 @@ export type AcaOverviewScorecards = {
   slowestStage: { stageId: string; stageLabel: string; medianDays: number } | null;
   medianTimeInCurrentStageDays: number | null; activePeople: number;
   avgTasksPerPerson: number | null;
+  /** Số hồ sơ đã đến stage Enrolled; null khi chương trình không có stage Enrolled. */
+  reachedEnrolled: number | null;
+  enrolledStageLabel: string | null;
+  /**
+   * Số khách = tổng Household number (một hồ sơ là một deal, một hộ nhiều người).
+   * null khi chương trình không có cột Household number. `*Missing` = số deal để trống.
+   */
+  households: { total: number; totalMissing: number; reached: number | null; reachedMissing: number | null } | null;
 };
+
+export type AcaOverviewCohortPoint = {
+  key: string; label: string;
+  created: number; reached: number; lost: number; inProgress: number;
+};
+/** Một nhóm (hãng / agent) và kết quả hiện tại của các hồ sơ trong nhóm. */
+export type AcaOverviewOutcomeRow = {
+  key: string; label: string; color: string | null;
+  total: number; reached: number; lost: number; inProgress: number;
+  /** Số hồ sơ theo stage hiện tại (key = stage id, "__none" = chưa có stage). */
+  byStage: Record<string, number>;
+  /**
+   * Chỉ hàng hãng: số hồ sơ theo sản phẩm (HMO/EPO, Blue Advantage…). Rỗng khi
+   * hãng chỉ có một dòng sản phẩm.
+   */
+  byProduct?: Record<string, number>;
+};
+/** Một stage trên biểu đồ phễu: đếm mọi hồ sơ đang ở stage đó, có người phụ trách hay chưa. */
+export type AcaOverviewPipelineRow = {
+  stageId: string | null; label: string; color: string | null; isTerminal: boolean;
+  total: number;
+  /** Đang mở và chưa có người phụ trách. */
+  noOwner: number;
+  /** Đang mở, có người phụ trách, chờ trong stage ≥ ngưỡng. */
+  overLimit: number;
+};
+export type AcaOverviewShareRow = { key: string; label: string; color: string | null; count: number };
+export type AcaOverviewBreakdowns = {
+  /**
+   * Theo hãng gốc (gộp "Ambetter EPO" + "Ambetter HMO" → Ambetter, xem
+   * carrier-family.ts). Một hồ sơ nhiều hãng thì tính cho mỗi hãng; nhiều sản
+   * phẩm cùng hãng chỉ tính một lần, vào sản phẩm đầu tiên.
+   */
+  carriers: AcaOverviewOutcomeRow[];
+  withoutCarrier: number;
+  agents: AcaOverviewOutcomeRow[];
+  /** Chỉ hồ sơ đã đến Enrolled. */
+  payment: AcaOverviewShareRow[];
+  platform: AcaOverviewShareRow[];
+};
+export type AcaOverviewCohort = { granularity: "week" | "month"; points: AcaOverviewCohortPoint[] };
 
 export type AcaOverviewStageRow = {
   stageId: string | null; stageLabel: string; stageColor: string | null;
-  isTerminal: boolean; inStage: number; sharePercent: number | null;
+  isTerminal: boolean;
+  /** Mọi deal đang ở stage, có người phụ trách hay chưa. */
+  inStage: number;
+  /** Phần trăm trên tổng deal đang mở; null ở stage cuối. */
+  sharePercent: number | null;
+  /** Tổng Household number của các deal (để trống tính 0); null khi chương trình không có cột này. */
+  customers: number | null;
+  /** Số deal để trống Household number; null khi không có cột này. */
+  customersMissing: number | null;
+  /** Deal đang mở chưa có người phụ trách; null ở stage cuối. */
+  noOwnerCount: number | null;
   medianWaitDays: number | null; longestWaitDays: number | null;
   stuckCount: number | null; silentCount: number | null;
   /**
@@ -109,4 +185,11 @@ export type AcaOverviewSnapshot = {
   people: AcaOverviewPeopleRow[]; matrix: AcaOverviewMatrix;
   queue: AcaOverviewQueueCard[]; unassigned: AcaOverviewActionRow[];
   personStageTiming: AcaPersonStageTiming;
+  cohort: AcaOverviewCohort;
+  breakdowns: AcaOverviewBreakdowns;
+  pipeline: AcaOverviewPipelineRow[];
+  /** Năm đang lọc (nhãn cột Year); rỗng = mọi năm. */
+  years: string[];
+  /** Email agent đang lọc (đã chuẩn hoá); rỗng hoặc thiếu = mọi agent. */
+  agents?: string[];
 };

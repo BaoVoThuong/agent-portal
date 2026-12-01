@@ -18,7 +18,9 @@ export async function GET(request: Request) {
   if (!validDate(from) || !validDate(to)) return NextResponse.json({ error: "Invalid date range." }, { status: 400 });
   if (from && to && from > to) return NextResponse.json({ error: "Invalid date range." }, { status: 400 });
   try {
-    const snapshot = await fetchAcaOverviewSnapshot({ program, from, to, thresholdDays: url.searchParams.get("thresholdDays") });
+    const years = url.searchParams.getAll("year").filter((year) => /^[\w .-]{1,20}$/.test(year));
+    const agents = url.searchParams.getAll("agent").filter((email) => email.length <= 254 && /^[^\s@]+@[^\s@]+$/.test(email)).slice(0, 100);
+    const snapshot = await fetchAcaOverviewSnapshot({ program, from, to, years, agents, thresholdDays: url.searchParams.get("thresholdDays") });
     return NextResponse.json(snapshot);
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Could not load enrollment overview." }, { status: 500 });
