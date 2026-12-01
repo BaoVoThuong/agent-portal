@@ -25,6 +25,8 @@ import { HistoryFeed } from "./HistoryFeed";
 import { LicensingMap } from "./LicensingMap";
 import {
   carrierCounts,
+  carrierMapColor,
+  carrierStateMix,
   DEFAULT_FILTERS,
   formatDay,
   formatTimestamp,
@@ -107,6 +109,12 @@ export default function LicensingClient({
     };
   }, [appointments, activeProducts, carrierNames]);
   const narrowed = isNarrowed(filters);
+  const carrierFilter = filters.carriers.length > 0;
+  const mix = useMemo(
+    () => carrierStateMix(appointments, products, filters, US_STATES),
+    [appointments, products, filters],
+  );
+  const mixedStates = useMemo(() => [...mix.values()].some((m) => m.carriers.length > 1), [mix]);
   const matchCtx = { activeProducts: new Set<string>(), stateNames: US_STATES };
 
   const refresh = useCallback(async () => {
@@ -234,6 +242,42 @@ export default function LicensingClient({
             <div className="flex min-h-0 flex-1 gap-3 max-md:flex-col">
               <section className={`${CARD} flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-md:min-h-[260px]`}>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-[#ebecf0] px-4 py-2.5 text-xs font-semibold text-[#6b778c]">
+                  {carrierFilter ? (
+                    <>
+                      {filters.carriers.map((c) => (
+                        <span key={c} className="inline-flex min-w-0 items-center gap-1.5 text-[#42526e]">
+                          <i
+                            className="inline-block h-3 w-3 shrink-0 rounded-sm"
+                            style={{ background: carrierMapColor(filters.carriers, c) }}
+                          />
+                          <span className="max-w-[180px] truncate">{c}</span>
+                        </span>
+                      ))}
+                      {mixedStates ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <i
+                            className="inline-block h-3 w-3 rounded-sm"
+                            style={{
+                              background: `repeating-linear-gradient(45deg,${filters.carriers
+                                .slice(0, 3)
+                                .map((c, i) => `${carrierMapColor(filters.carriers, c)} ${i * 3}px ${i * 3 + 3}px`)
+                                .join(",")})`,
+                            }}
+                          />
+                          Several carriers
+                        </span>
+                      ) : null}
+                      <span className="inline-flex items-center gap-1.5">
+                        <i className="inline-block h-3 w-3 rounded-sm bg-[#8270db] opacity-45" />
+                        Pending only (faded)
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <i className="inline-block h-3 w-3 rounded-sm bg-[#e4e8ee]" />
+                        None of these
+                      </span>
+                    </>
+                  ) : (
+                    <>
                   <span className="inline-flex items-center gap-1.5">
                     <i className="inline-block h-3 w-3 rounded-sm bg-[#579dff]" />
                     Active
@@ -249,6 +293,8 @@ export default function LicensingClient({
                     <i className="inline-block h-3 w-3 rounded-sm bg-[#e4e8ee]" />
                     Not licensed
                   </span>
+                    </>
+                  )}
                   <span className="ml-auto font-medium max-md:hidden">Click a state for details</span>
                 </div>
                 <LicensingMap
@@ -256,6 +302,8 @@ export default function LicensingClient({
                   selected={selectedState}
                   appointments={appointments}
                   products={products}
+                  carriers={filters.carriers}
+                  mix={mix}
                   onSelect={(stateCode) => setModal({ type: "state", stateCode })}
                 />
               </section>
@@ -281,9 +329,15 @@ export default function LicensingClient({
                             }))
                           }
                           className={`flex w-full items-center gap-2 px-4 py-2 text-left text-sm transition max-md:py-3 ${
-                            on ? "bg-[#e9f2ff] font-semibold text-[#0c66e4]" : "font-medium text-[#42526e] hover:bg-[#f4f5f7]"
+                            on ? "bg-[#f4f5f7] font-semibold text-[#172b4d]" : "font-medium text-[#42526e] hover:bg-[#f4f5f7]"
                           }`}
                         >
+                          {on ? (
+                            <i
+                              className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                              style={{ background: carrierMapColor(filters.carriers, c.carrier) }}
+                            />
+                          ) : null}
                           <span className="min-w-0 flex-1 truncate">{c.carrier}</span>
                           <span className={`tabular-nums ${on ? "" : "text-[#6b778c]"}`}>{c.states}</span>
                         </button>

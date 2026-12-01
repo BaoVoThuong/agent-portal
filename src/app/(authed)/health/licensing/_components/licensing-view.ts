@@ -160,3 +160,39 @@ export const STATUS_LABEL: Record<LicensingStatus, string> = {
   pending: "Pending",
   terminated: "Terminated",
 };
+
+/** Màu bản đồ cho hãng đang lọc, theo thứ tự chọn. Không dùng xanh dương (màu mặc định của bản đồ). */
+export const CARRIER_MAP_COLORS = ["#8270db", "#f38a3f", "#22a06b", "#e2483d", "#2898bd", "#cd519d", "#6a9a23", "#946f00"];
+
+export function carrierMapColor(carriers: readonly string[], carrier: string): string {
+  const i = carriers.indexOf(carrier);
+  return CARRIER_MAP_COLORS[(i < 0 ? 0 : i) % CARRIER_MAP_COLORS.length];
+}
+
+/**
+ * Đang lọc hãng: mỗi bang có những hãng đang chọn nào (theo thứ tự chọn), để tô
+ * sọc pha màu. pendingOnly = mọi appointment khớp trong bang đều Pending.
+ * Rỗng khi không lọc hãng.
+ */
+export function carrierStateMix(
+  appointments: readonly LicensingAppointment[],
+  products: readonly LicensingProduct[],
+  f: LicensingFilters,
+  stateNames: Readonly<Record<string, string>>,
+): Map<string, { carriers: string[]; pendingOnly: boolean }> {
+  const out = new Map<string, { carriers: string[]; pendingOnly: boolean }>();
+  if (f.carriers.length === 0) return out;
+  const ctx = context(products, stateNames);
+  const seen = new Map<string, { set: Set<string>; active: boolean }>();
+  for (const a of appointments) {
+    if (a.status === "terminated" || !productOk(a, f, ctx) || !statusOk(a, f) || !narrowMatches(a, f, ctx)) continue;
+    const cur = seen.get(a.stateCode) ?? { set: new Set<string>(), active: false };
+    cur.set.add(a.carrier);
+    if (a.status === "active") cur.active = true;
+    seen.set(a.stateCode, cur);
+  }
+  for (const [code, { set, active }] of seen) {
+    out.set(code, { carriers: f.carriers.filter((c) => set.has(c)), pendingOnly: !active });
+  }
+  return out;
+}

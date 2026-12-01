@@ -3,6 +3,7 @@ import type { LicensingAppointment, LicensingProduct } from "@/lib/health-licens
 import {
   activeFilterCount,
   carrierCounts,
+  carrierStateMix,
   DEFAULT_FILTERS,
   stateFills,
   tableStates,
@@ -91,5 +92,25 @@ describe("licensing view", () => {
     expect(activeFilterCount(DEFAULT_FILTERS)).toBe(0);
     expect(activeFilterCount({ ...DEFAULT_FILTERS, statuses: ["pending", "active"] })).toBe(0);
     expect(activeFilterCount({ ...DEFAULT_FILTERS, statuses: ["active"], carriers: ["UHC"] })).toBe(2);
+  });
+});
+
+describe("carrierStateMix", () => {
+  const list = [
+    appt("TX", "Ambetter", "active"),
+    appt("TX", "Oscar", "pending"),
+    appt("NV", "Oscar", "pending"),
+    appt("GA", "Ambetter", "terminated"),
+    appt("OR", "Cigna", "active"),
+  ];
+  it("rỗng khi không lọc hãng", () => {
+    expect(carrierStateMix(list, products, DEFAULT_FILTERS, names).size).toBe(0);
+  });
+  it("liệt kê hãng đang chọn theo thứ tự chọn, bỏ terminated", () => {
+    const mix = carrierStateMix(list, products, { ...DEFAULT_FILTERS, carriers: ["Oscar", "Ambetter"] }, names);
+    expect(mix.get("TX")).toEqual({ carriers: ["Oscar", "Ambetter"], pendingOnly: false });
+    expect(mix.get("NV")).toEqual({ carriers: ["Oscar"], pendingOnly: true });
+    expect(mix.has("GA")).toBe(false);
+    expect(mix.has("OR")).toBe(false);
   });
 });

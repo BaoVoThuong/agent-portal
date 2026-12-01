@@ -6,7 +6,7 @@ import { feature } from "topojson-client";
 import statesTopo from "us-atlas/states-10m.json";
 import type { LicensingAppointment, LicensingProduct } from "@/lib/health-licensing/types";
 import { US_STATE_CODE_BY_NAME, US_STATES } from "@/lib/us-states";
-import type { MapFill } from "./licensing-view";
+import { carrierMapColor, type MapFill } from "./licensing-view";
 
 const VIEW_W = 1000;
 const VIEW_H = 560;
@@ -59,21 +59,44 @@ const GEOMETRY: { shapes: Shape[]; labels: Label[] } = (() => {
 })();
 
 const FILL: Record<MapFill, string> = { active: "#579dff", pending: "url(#licensing-hatch)", none: "#e4e8ee" };
+const STRIPE = 6;
+type Mix = Map<string, { carriers: string[]; pendingOnly: boolean }>;
 
 export function LicensingMap({
   fills,
   selected,
   appointments,
   products,
+  carriers = [],
+  mix,
   onSelect,
 }: {
   fills: Map<string, { fill: MapFill; dim: boolean }>;
+  /** Hãng đang lọc, theo thứ tự chọn. Có hãng → tô theo màu hãng (nhiều hãng = sọc pha). */
+  carriers?: readonly string[];
+  mix?: Mix;
   selected: string | null;
   appointments: readonly LicensingAppointment[];
   products: readonly LicensingProduct[];
   onSelect: (stateCode: string) => void;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const carrierMode = carriers.length > 0 && Boolean(mix);
+  // Mỗi tổ hợp ≥ 2 hãng một pattern sọc.
+  const combos = useMemo(() => {
+    const ids = new Map<string, string[]>();
+    if (carrierMode && mix) for (const { carriers: list } of mix.values()) if (list.length > 1) ids.set(list.join("|"), list);
+    return [...ids.entries()].map(([key, list], i) => ({ key, list, id: `licensing-mix-${i}` }));
+  }, [carrierMode, mix]);
+  const comboId = useMemo(() => new Map(combos.map((c) => [c.key, c.id])), [combos]);
+
+  function carrierFill(code: string): { fill: string; opacity: number; on: boolean; color: string | null } {
+    const entry = mix?.get(code);
+    if (!entry || entry.carriers.length === 0) return { fill: FILL.none, opacity: 1, on: false, color: null };
+    const first = carrierMapColor(carriers, entry.carriers[0]);
+    const fill = entry.carriers.length === 1 ? first : `url(#${comboId.get(entry.carriers.join("|"))})`;
+    return { fill, opacity: entry.pendingOnly ? 0.45 : 1, on: !entry.pendingOnly, color: first };
+  }
   const [hover, setHover] = useState<{ code: string; x: number; y: number } | null>(null);
 
   const hoverRows = useMemo(() => {
@@ -111,20 +134,37 @@ export function LicensingMap({
             <rect width="6" height="6" fill="#e9f2ff" />
             <rect width="3" height="6" fill="#85b8ff" />
           </pattern>
+          {combos.map((c) => (
+            <pattern
+              key={c.id}
+              id={c.id}
+              width={STRIPE * c.list.length}
+              height={STRIPE}
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(45)"
+            >
+              {c.list.map((carrier, i) => (
+                <rect key={carrier} x={STRIPE * i} width={STRIPE} height={STRIPE} fill={carrierMapColor(carriers, carrier)} />
+              ))}
+            </pattern>
+          ))}
         </defs>
         <g>
           {GEOMETRY.shapes.map((shape) => {
             const state = fills.get(shape.code) ?? { fill: "none" as MapFill, dim: false };
             const isSelected = selected === shape.code;
+            const paint = carrierMode
+              ? carrierFill(shape.code)
+              : { fill: FILL[state.fill], opacity: state.dim ? 0.25 : 1 };
             return (
               <path
                 key={shape.code}
                 data-state={shape.code}
                 d={shape.d}
-                fill={FILL[state.fill]}
-                stroke={isSelected ? "#0c3a7a" : "#ffffff"}
+                fill={paint.fill}
+                stroke={isSelected ? "#172b4d" : "#ffffff"}
                 strokeWidth={isSelected ? 2.4 : 0.9}
-                opacity={state.dim ? 0.25 : 1}
+                opacity={paint.opacity}
                 className="cursor-pointer transition-opacity hover:brightness-[.92]"
                 onClick={() => onSelect(shape.code)}
               >
@@ -136,7 +176,9 @@ export function LicensingMap({
         <g className="pointer-events-none" fontSize={12} fontWeight={700}>
           {GEOMETRY.labels.map((label) => {
             const state = fills.get(label.code);
-            const on = state?.fill === "active" && !state.dim;
+            const paint = carrierMode ? carrierFill(label.code) : null;
+            const on = paint ? paint.on : state?.fill === "active" && !state.dim;
+            const calloutColor = paint?.color ?? "#0c66e4";
             const callout = Boolean(label.line);
             return (
               <g key={label.code}>
@@ -148,8 +190,11 @@ export function LicensingMap({
                   y={label.y}
                   textAnchor={callout ? "start" : "middle"}
                   dominantBaseline="central"
-                  fill={on ? (callout ? "#0c66e4" : "#ffffff") : "#8993a4"}
+                  fill={on ? (callout ? calloutColor : "#ffffff") : "#8993a4"}
                   fontWeight={on ? 700 : 600}
+                  {...(paint?.on && !callout
+                    ? { stroke: "rgba(9,30,66,0.55)", strokeWidth: 2.5, paintOrder: "stroke" as const }
+                    : {})}
                 >
                   {label.code}
                 </text>
