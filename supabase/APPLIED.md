@@ -13,6 +13,15 @@ Ba thư mục, ba vai trò khác nhau:
 
 ---
 
+## 2026-12-06 — Slack bot đọc mọi bảng public (R1)
+
+- Đã chạy `rollouts/2026-12-06-slack-bot-read-all.sql` trên Portal production bằng Supabase CLI (Bảo duyệt, tối 06/12).
+  - Trước: `slack_bot_reader` đọc 11 bảng cấu hình + các cột cũ của `portal_account`; 12 policy `slack_bot_reader_select`.
+  - Sau: đọc 89/89 bảng public, 89 policy (mọi bảng đều bật RLS). Vẫn KHÔNG đọc được `portal_account.password_hash` và `push_subscriptions.{auth,p256dh,endpoint}`.
+  - Kiểm bằng tool `query_database` của bot (test tích hợp eps-slack-bot): đếm policy Health ra số > 1.000; đọc `password_hash` bị `permission denied`.
+  - Test trên Postgres tạm: `-test.sql` pass, rollback trả về đúng quyền cũ, chạy lại 2 lần vẫn đúng. Hoàn tác: `.rollback.sql`.
+- Chạy lại file này khi thêm bảng mới để bot đọc được bảng đó.
+
 ## 2026-12-06 — P&C agent_id viết hoa (FIONA 0.60) + Health đọc ngày năm 2 chữ số
 
 - Đã chạy `rollouts/2026-12-06-pc-mart-agent-id.sql` trên Portal production bằng Supabase CLI (Bảo duyệt, ~10:30 UTC).

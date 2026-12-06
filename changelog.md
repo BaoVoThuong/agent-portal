@@ -6,6 +6,12 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-06 — Slack bot đọc được mọi bảng để trả lời câu hỏi data
+
+- Role chỉ đọc `slack_bot_reader` của bot Slack (eps-slack-bot) giờ được SELECT mọi bảng / view trong schema `public`, kèm policy RLS `slack_bot_reader_select` trên mọi bảng. Trước chỉ 11 bảng cấu hình. Không bao giờ đọc được `portal_account.password_hash` và khoá `push_subscriptions`.
+- Bot dùng quyền này cho tool `query_database` (một câu SELECT/WITH trong transaction read only, tối đa 200 dòng) để trả lời câu hỏi số liệu theo knowledge base `eps-slack-bot/kb/`. Bảo chốt tạm: chưa giới hạn theo quyền người hỏi, chưa che PII (privacy làm sau); tool chỉ mở cho người có quyền tra cứu trong `/slack-bot`.
+- Thêm bảng mới: chạy lại `supabase/rollouts/2026-12-06-slack-bot-read-all.sql`.
+
 ## 2026-12-06 — P&C: sửa agent_id trống trong pc_mart (FIONA bị tính 0.75 thay vì 0.60)
 
 - `refresh_pc_mart()` gán `agent_id` (EPS1001–EPS1004) bằng cách so `f.agent` với tên đầy đủ, nhưng `f.agent` đã được viết hoa ở bước `clean_excel` (`upper(btrim(agent))`). Từ `03f050d` (2026-06-16) tên so sánh là `'Fiona Huynh'`… viết thường nên không khớp dòng nào: `agent_id` trống 100% và `agent_commission_rate` của FIONA thành 0.75 thay vì 0.60.
