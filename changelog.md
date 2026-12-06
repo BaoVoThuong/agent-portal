@@ -6,6 +6,10 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-06 — Bảng Lead: tắt flushSync của virtualizer
+
+- `LeadTable` truyền `useFlushSync: false` cho `useVirtualizer`. Khi một dòng nằm trên chỗ đang cuộn được đo lần đầu và cao khác 44px, `@tanstack/virtual-core` 3.17.8 chỉnh scroll rồi đòi vẽ lại đồng bộ bằng `flushSync`; việc đo chạy trong ref callback lúc React commit nên React 19 từ chối và báo lỗi console "flushSync was called from inside a lifecycle method". Giờ lần vẽ lại đó vào lượt render kế tiếp — đúng như React vẫn làm khi từ chối, nên hành vi không đổi, chỉ hết lỗi.
+
 ## 2026-12-01 — ETag của list Enrollment/Task về tới function (cắt Fast Origin Transfer)
 
 - Đo 23/11: với `GET /api/enrollment` và `GET /api/tasks`, CDN của Vercel trả 304 cho trình duyệt (~60% lượt), nhưng function luôn trả 200 kèm nguyên list (~230 KB / ~190 KB), vì `If-None-Match` không được chuyển vào function. Vercel tính Fast Origin Transfer ở chặng function → CDN, nên bản ETag ngày 14/11 không giảm tiền.

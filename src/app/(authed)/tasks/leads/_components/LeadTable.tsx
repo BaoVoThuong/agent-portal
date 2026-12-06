@@ -220,6 +220,12 @@ export function LeadTable({
     estimateSize: () => 44,
     overscan: 10,
     getItemKey: (index) => leads[index].id,
+    // Khi một dòng phía trên chỗ đang cuộn được đo lần đầu và cao khác 44px,
+    // thư viện chỉnh scroll rồi gọi flushSync — nhưng việc đo chạy trong ref
+    // callback (giữa lúc React commit), nên React từ chối và báo "flushSync was
+    // called from inside a lifecycle method". Tắt đi thì cập nhật đó vào lượt
+    // render kế tiếp, đúng như React vẫn đang tự làm khi từ chối.
+    useFlushSync: false,
   });
 
   if (isPhone && leads.length > 0) {
