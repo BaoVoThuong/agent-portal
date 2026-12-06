@@ -6,6 +6,12 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-06 — Health: đọc ngày có năm 2 chữ số ("7/31/26")
+
+- `parse_health_date_token` (SQL) và `getHealthPaidPeriodLabel` (`src/lib/health-paid-period.ts`) chỉ nhận năm 4 chữ số. Ô Paid To Date dạng `7/31/26 - 7/31/26` thành `paid_to_date = null`, nên dòng bị tính là chưa paid trên dashboard Health (36 dòng ngày 06/12).
+- Giờ `M/D/YY` đọc là năm 20YY, cùng luật đảo D/M (phần đầu > 12) như năm 4 chữ số. Các mã trạng thái (`P4`, `N/C`, `T`…) vẫn là null.
+- `health_mart` đổi sau khi chạy `supabase/rollouts/2026-12-06-health-date-two-digit-year.sql` (đổi hàm + `refresh_health_mart()`; hoàn tác: `.rollback.sql`; test DB tạm: `-test.sql`), hoặc tự đổi ở lần sync 02:00 UTC kế tiếp nếu hàm đã được tạo.
+
 ## 2026-12-06 — Health: sync đọc file "EPS Health Data" riêng thay cho file kế toán
 
 - `datasync/configs/health-mart.js` đổi nguồn sang tab `Summary` (gid 0) của file Health Data mới. Tab đó do Apps Script trong file mới sinh mỗi ngày 00:00–01:00 UTC (trước cron 02:00 UTC): đọc `Current_2026` của kế toán (chỉ đọc), trải dọc thành `Summary_2026`, gộp với `Summary_2025` (2025 đã chốt, nhập một lần theo khuôn 2026). Tên cột của `Summary` giữ nguyên nên alias không đổi.

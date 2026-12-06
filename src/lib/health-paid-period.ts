@@ -43,6 +43,19 @@ function parseHealthPaidDate(value: string): HealthPaidDate | null {
       : toHealthPaidDate(year, firstNumber, secondNumber);
   }
 
+  // Năm 2 chữ số ("7/31/26", ô Paid To Date của Sheet, 2026-12-06): luôn là 20yy, cùng luật
+  // đảo D/M như trên. Khớp parse_health_date_token trong supabase/schema.sql.
+  const shortYearMatch = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2})$/);
+  if (shortYearMatch) {
+    const firstNumber = Number(shortYearMatch[1]);
+    const secondNumber = Number(shortYearMatch[2]);
+    const year = 2000 + Number(shortYearMatch[3]);
+
+    return firstNumber > 12 && secondNumber <= 12
+      ? toHealthPaidDate(year, secondNumber, firstNumber)
+      : toHealthPaidDate(year, firstNumber, secondNumber);
+  }
+
   const isoDateMatch = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   if (isoDateMatch) {
     return toHealthPaidDate(

@@ -1386,6 +1386,7 @@ create or replace function parse_health_date_token(value text)
 returns date
 language plpgsql
 immutable
+set search_path = public, extensions, pg_temp
 as $$
 declare
   text_value text := btrim(value);
@@ -1413,6 +1414,18 @@ begin
 
       -- Source data is normally MM/DD/YYYY. Treat values with a first
       -- component above 12 as the unambiguous DD/MM/YYYY exception.
+      if first_number > 12 and second_number between 1 and 12 then
+        return make_date(third_number, second_number, first_number);
+      end if;
+
+      return make_date(third_number, first_number, second_number);
+    elsif text_value ~ '^\d{1,2}/\d{1,2}/\d{2}$' then
+      -- Năm 2 chữ số, vd ô Paid To Date "7/31/26 - 7/31/26" (2026-12-06): luôn là 20yy,
+      -- cùng luật MM/DD với ngoại lệ DD/MM như năm 4 chữ số ở trên.
+      first_number := split_part(text_value, '/', 1)::integer;
+      second_number := split_part(text_value, '/', 2)::integer;
+      third_number := 2000 + split_part(text_value, '/', 3)::integer;
+
       if first_number > 12 and second_number between 1 and 12 then
         return make_date(third_number, second_number, first_number);
       end if;

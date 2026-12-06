@@ -42,6 +42,12 @@ describe("getHealthPaidPeriodLabel", () => {
     );
   });
 
+  it("parse năm 2 chữ số M/D/YY như ô Paid To Date của Sheet (2026-12-06)", () => {
+    expect(getHealthPaidPeriodLabel("7/31/26 - 9/30/26")).toBe("07/2026 -> 09/2026");
+    expect(getHealthPaidPeriodLabel("7/31/26 - 7/31/26")).toBeNull();
+    expect(getHealthPaidPeriodLabel("31/7/26 30/9/26")).toBe("07/2026 -> 09/2026");
+  });
+
   it("parse định dạng ISO YYYY-MM-DD", () => {
     expect(getHealthPaidPeriodLabel("2024-01-10 2024-04-10")).toBe(
       "01/2024 -> 04/2024"
