@@ -6,6 +6,13 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-06 — Sync Sheet → Supabase: từ chối ghi đè khi tab nguồn hỏng
+
+- Mỗi lần sync xoá hết dòng của tab trong bảng đích rồi ghi lại. Trước khi ghi, `datasync/lib/sync-runner.js` giờ dừng hẳn (không stage, bảng giữ nguyên, cron trả 500) khi: tab thiếu một cột có trong config (đổi tên header trước đây cho ra cả cột null); tab không có dòng dữ liệu; hoặc config đặt `minRowRatio` mà số dòng mới < tỉ lệ đó × số dòng đang có trong bảng cho cùng sheet + gid.
+- `health-mart` đặt `minRowRatio: 0.9` — tab `Summary` chỉ tăng dần, tụt hơn 10% nghĩa là Apps Script đang xoá/ghi dở hoặc tab bị phá. `pc-raw-data` không đặt tỉ lệ, chỉ có 2 kiểm tra đầu.
+- Giảm thật thì chạy tay `node datasync/sync.js --config health-mart --allow-shrink`. `--dry-run` (không `--limit`) in kết quả kiểm tra ("Replace check").
+- Đếm số dòng hiện có qua `countSupabaseRows` (PostgREST `Prefer: count=exact`, đọc `Content-Range`).
+
 ## 2026-12-06 — Bảng Lead: tắt flushSync của virtualizer
 
 - `LeadTable` truyền `useFlushSync: false` cho `useVirtualizer`. Khi một dòng nằm trên chỗ đang cuộn được đo lần đầu và cao khác 44px, `@tanstack/virtual-core` 3.17.8 chỉnh scroll rồi đòi vẽ lại đồng bộ bằng `flushSync`; việc đo chạy trong ref callback lúc React commit nên React 19 từ chối và báo lỗi console "flushSync was called from inside a lifecycle method". Giờ lần vẽ lại đó vào lượt render kế tiếp — đúng như React vẫn làm khi từ chối, nên hành vi không đổi, chỉ hết lỗi.

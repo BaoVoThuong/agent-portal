@@ -7,6 +7,9 @@ module.exports = {
   gid: "167479012",
   onConflict: "source_sheet_id,source_gid,source_row_number",
   batchSize: 500,
+  // The Summary tab only grows (one row per deal × month). A run that would leave fewer than
+  // 90% of today's rows means the tab was caught mid-rewrite or broken: refuse it.
+  minRowRatio: 0.9,
   columns: [
     { source: "deal_name", target: "deal_name", aliases: ["Deal name"] },
     { source: "deal_stage", target: "deal_stage", aliases: ["Deal stage"] },

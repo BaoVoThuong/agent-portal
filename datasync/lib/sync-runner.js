@@ -2,7 +2,7 @@ const crypto = require("node:crypto");
 const { parseCsv } = require("./csv");
 const { fetchSheetCsv } = require("./google-sheet");
 const { rowToRecord } = require("./transform");
-const { callSupabaseRpc, upsertSupabase } = require("./supabase");
+const { callSupabaseRpc, countSupabaseRows, upsertSupabase } = require("./supabase");
 
 // provider_address is a retained legacy snapshot. Provider List/Finder now use
 // provider_directory, so the legacy provider Sheet must not be refreshed again.
@@ -52,6 +52,36 @@ async function buildRecords(config, options = {}) {
   };
 }
 
+// A sync replaces every row of its tab, so a tab caught half-rewritten (the Sheet's own
+// Apps Script clears it before writing), a renamed header or an accidental --limit would
+// silently wipe the table. Refuse those before anything is staged.
+async function assertSafeToReplace(config, result, options = {}) {
+  const missing = config.columns
+    .filter((column) => ![column.source, ...(column.aliases ?? [])].some((name) => result.headers.includes(name)))
+    .map((column) => column.source);
+  if (missing.length > 0) {
+    throw new Error(`[${config.name}] Sheet is missing column(s): ${missing.join(", ")}. Nothing was replaced.`);
+  }
+
+  const incoming = result.records.length;
+  if (incoming === 0) {
+    throw new Error(`[${config.name}] Sheet returned no data rows. Nothing was replaced.`);
+  }
+
+  if (!config.minRowRatio || options.allowShrink) return;
+  const current = await countSupabaseRows(config.table, {
+    source_sheet_id: config.sheetId,
+    source_gid: config.gid,
+  });
+  if (current > 0 && incoming < current * config.minRowRatio) {
+    throw new Error(
+      `[${config.name}] Sheet has ${incoming} rows but ${config.table} holds ${current}; ` +
+        `refusing to drop more than ${Math.round((1 - config.minRowRatio) * 100)}%. ` +
+        `If the drop is real, rerun with --allow-shrink. Nothing was replaced.`
+    );
+  }
+}
+
 async function syncConfig(config, options = {}) {
   const batchSize = options.batchSize ?? config.batchSize ?? 500;
   validateSyncConfig(config, batchSize);
@@ -78,12 +108,22 @@ async function syncConfig(config, options = {}) {
     console.log(
       `Dry run: parsed ${result.records.length} records from ${result.totalRows} sheet rows.`
     );
+    if (!options.limit) {
+      try {
+        await assertSafeToReplace(config, result, options);
+        console.log("Replace check: OK");
+      } catch (error) {
+        console.log(`Replace check: WOULD REFUSE — ${error.message}`);
+      }
+    }
     console.log("Config:", config.name);
     console.log("Table:", config.table);
     console.log("Headers:", result.headers.join(", "));
     console.log("First record:", JSON.stringify(result.records[0] ?? null, null, 2));
     return;
   }
+
+  await assertSafeToReplace(config, result, options);
 
   const runId = crypto.randomUUID();
   console.log(`[${config.name}] Sync run ${runId}`);

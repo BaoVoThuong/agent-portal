@@ -56,6 +56,43 @@ async function deleteSupabaseRows(table, filters) {
   }
 }
 
+// Exact row count for equality filters, read from PostgREST's Content-Range ("0-0/18474", "*/0").
+async function countSupabaseRows(table, filters) {
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!supabaseUrl || !serviceRoleKey) {
+    throw new Error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
+  }
+
+  const endpoint = new URL(`/rest/v1/${table}`, supabaseUrl);
+  endpoint.searchParams.set("select", "source_row_number");
+  endpoint.searchParams.set("limit", "1");
+  Object.entries(filters).forEach(([key, value]) => {
+    endpoint.searchParams.set(key, `eq.${value}`);
+  });
+
+  const response = await fetch(endpoint, {
+    method: "GET",
+    headers: {
+      apikey: serviceRoleKey,
+      Authorization: `Bearer ${serviceRoleKey}`,
+      Prefer: "count=exact",
+    },
+  });
+
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(`Supabase count ${table} returned HTTP ${response.status}: ${body}`);
+  }
+
+  const total = Number((response.headers.get("content-range") ?? "").split("/")[1]);
+  if (!Number.isInteger(total)) {
+    throw new Error(`Supabase count ${table} returned no usable Content-Range`);
+  }
+  return total;
+}
+
 async function callSupabaseRpc(functionName, params = {}) {
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -91,6 +128,7 @@ async function callSupabaseRpc(functionName, params = {}) {
 
 module.exports = {
   callSupabaseRpc,
+  countSupabaseRows,
   deleteSupabaseRows,
   upsertSupabase,
 };

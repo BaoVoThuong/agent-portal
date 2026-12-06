@@ -15,6 +15,7 @@ function parseArgs(argv) {
     limit: null,
     list: false,
     resumeRun: null,
+    allowShrink: false,
   };
 
   for (let i = 2; i < argv.length; i += 1) {
@@ -24,6 +25,7 @@ function parseArgs(argv) {
     else if (arg === "--limit") args.limit = Number(argv[++i]);
     else if (arg === "--list") args.list = true;
     else if (arg === "--resume-run") args.resumeRun = argv[++i];
+    else if (arg === "--allow-shrink") args.allowShrink = true;
     else throw new Error(`Unknown argument: ${arg}`);
   }
 
@@ -57,6 +59,7 @@ async function main() {
       dryRun: args.dryRun,
       limit: args.limit,
       resumeRun: args.resumeRun,
+      allowShrink: args.allowShrink,
     });
   }
 }
