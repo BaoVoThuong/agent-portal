@@ -13,6 +13,11 @@ Ba thư mục, ba vai trò khác nhau:
 
 ---
 
+## 2026-12-06 — Health: đổi nguồn sync sang file "EPS Health Data"
+
+- Đã chạy `rollouts/2026-12-06-health-raw-data-switch-source.sql` trên Portal production lúc ~09:31 UTC (user duyệt), ngay sau khi Vercel deploy `3b2a02c` (config `health-mart` trỏ sang file mới, gid 0) và trước lần sync đầu tiên của nguồn mới. Trước: 18.474 dòng ở `1tVJEcK…` / `167479012`; sau: cùng 18.474 dòng ở `1rI3PZUy…` / `0`, không còn dòng nguồn cũ. Lần sync kế tiếp (chạy tay bằng `vercel crons run /api/cron/sync-data`) thay chúng bằng dữ liệu file mới.
+- Chạy lại thì khối kiểm đầu file dừng ngay (nguồn mới đã có dòng) — không đổi gì.
+
 ## 2026-11-26 — Enrollment: thu quyền EXECUTE của 3 hàm nội bộ
 
 - Đã chạy `rollouts/2026-11-22-revoke-internal-enrollment-fns.sql` trên Portal production (user duyệt). Kiểm sau khi chạy: cả 3 chữ ký có ACL `{postgres=X/postgres,service_role=X/postgres}`, anon/authenticated không còn EXECUTE, service_role còn. `schema.sql` cập nhật theo.
