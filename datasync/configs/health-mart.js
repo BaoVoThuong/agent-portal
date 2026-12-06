@@ -3,8 +3,12 @@ const { cleanText } = require("../lib/transform");
 module.exports = {
   name: "health-mart",
   table: "health_raw_data",
-  sheetId: "1tVJEcK-DIfaaOtH1ZYKovgKK-H6GBgeHIKPFgXSPjYk",
-  gid: "167479012",
+  // File "EPS Health Data" (tách khỏi file kế toán 06/12/2026): Apps Script trong file đó đọc
+  // Current_2026 của kế toán, ghi Summary_2025 / Summary_2026 rồi gộp vào tab Summary (gid 0)
+  // mỗi ngày 00:00–01:00 UTC. Đổi nguồn thì phải gắn lại dòng của nguồn cũ — xem
+  // supabase/rollouts/2026-12-06-health-raw-data-switch-source.sql.
+  sheetId: "1rI3PZUyHjFzaKwz3Plmw00ITC_ITAMUN_RL15iABXXA",
+  gid: "0",
   onConflict: "source_sheet_id,source_gid,source_row_number",
   batchSize: 500,
   // The Summary tab only grows (one row per deal × month). A run that would leave fewer than

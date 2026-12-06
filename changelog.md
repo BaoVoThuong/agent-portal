@@ -6,6 +6,12 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-06 — Health: sync đọc file "EPS Health Data" riêng thay cho file kế toán
+
+- `datasync/configs/health-mart.js` đổi nguồn sang tab `Summary` (gid 0) của file Health Data mới. Tab đó do Apps Script trong file mới sinh mỗi ngày 00:00–01:00 UTC (trước cron 02:00 UTC): đọc `Current_2026` của kế toán (chỉ đọc), trải dọc thành `Summary_2026`, gộp với `Summary_2025` (2025 đã chốt, nhập một lần theo khuôn 2026). Tên cột của `Summary` giữ nguyên nên alias không đổi.
+- Sửa so với luồng cũ: tháng 2/2026 Messer về $36.935 (ô ngày 07/01/2026 bị đọc thành $46.204); Transaction ID/Statement không còn bị đổi thành ngày; giữ số 0 đầu của member ID; có tháng 9/2026; 83 ô ngày 2025 gõ tháng/năm/ngày ("12/25/31") sửa thành 12/31/2025. Tiền 2025 khớp từng cent.
+- `finalize_sheet_sync` chỉ xoá dòng cùng sheet + gid, nên khi đổi nguồn đã chạy `supabase/rollouts/2026-12-06-health-raw-data-switch-source.sql` gắn 18.474 dòng cũ sang nguồn mới — lần sync kế tiếp thay chúng, mart không bị đếm đôi.
+
 ## 2026-12-06 — Sync Sheet → Supabase: từ chối ghi đè khi tab nguồn hỏng
 
 - Mỗi lần sync xoá hết dòng của tab trong bảng đích rồi ghi lại. Trước khi ghi, `datasync/lib/sync-runner.js` giờ dừng hẳn (không stage, bảng giữ nguyên, cron trả 500) khi: tab thiếu một cột có trong config (đổi tên header trước đây cho ra cả cột null); tab không có dòng dữ liệu; hoặc config đặt `minRowRatio` mà số dòng mới < tỉ lệ đó × số dòng đang có trong bảng cho cùng sheet + gid.
