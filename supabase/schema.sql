@@ -1691,10 +1691,12 @@ as $$
   base as (
     select
       case
-        when f.agent = 'Fiona Huynh' then 'EPS1001'
-        when f.agent = 'Linh Le' then 'EPS1002'
-        when f.agent = 'Nam Nguyen' then 'EPS1003'
-        when f.agent = 'Vuong Pham' then 'EPS1004'
+        -- f.agent đã viết hoa ở clean_excel (upper(btrim(agent))). Tên so ở đây phải viết hoa,
+        -- không thì agent_id trống và FIONA bị tính 0.75 thay vì 0.60 (lỗi từ 03f050d, sửa 2026-12-06).
+        when f.agent = 'FIONA HUYNH' then 'EPS1001'
+        when f.agent = 'LINH LE' then 'EPS1002'
+        when f.agent = 'NAM NGUYEN' then 'EPS1003'
+        when f.agent = 'VUONG PHAM' then 'EPS1004'
       end as agent_id,
       f.agent as agent_name,
       case

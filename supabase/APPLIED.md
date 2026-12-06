@@ -13,6 +13,17 @@ Ba thư mục, ba vai trò khác nhau:
 
 ---
 
+## 2026-12-06 — P&C agent_id viết hoa (FIONA 0.60) + Health đọc ngày năm 2 chữ số
+
+- Đã chạy `rollouts/2026-12-06-pc-mart-agent-id.sql` trên Portal production bằng Supabase CLI (Bảo duyệt, ~10:30 UTC).
+  - Trước: `pc_mart` 4.626 dòng, `agent_id` trống cả 4.626; FIONA `agent_commission_amount` $154.704,30; EPS commission tổng $127.298,92.
+  - Sau: 4.626 dòng; 4.607 dòng có `agent_id` (19 còn trống = 13 dòng không có agent + 6 dòng TRANG LE không có trong danh sách map); FIONA 0.60 → $123.762,55; EPS tổng $158.237,92. Hàm giữ `SECURITY DEFINER` + `search_path = public, pg_temp`.
+  - Test trên Postgres tạm: `rollouts/2026-12-06-pc-mart-agent-id-test.sql` fail với hàm cũ, pass với hàm mới. Hoàn tác: `.rollback.sql`.
+- Đã chạy `rollouts/2026-12-06-health-date-two-digit-year.sql` ngay sau đó.
+  - `health_mart` dòng có `paid_to_date`: 14.865 → 14.927 (+62 dòng ghi `M/D/YY`). Số dòng (19.766) và tổng `carriers_messer_paid` ($709.797,56) không đổi.
+  - Hàm giữ `search_path = public, extensions, pg_temp` (đặt từ `2026-11-07-function-search-path.sql`, nay ghi luôn trong rollout và `schema.sql`).
+  - Test DB tạm: `-test.sql`. Hoàn tác: `.rollback.sql`.
+
 ## 2026-12-06 — Health: đổi nguồn sync sang file "EPS Health Data"
 
 - Đã chạy `rollouts/2026-12-06-health-raw-data-switch-source.sql` trên Portal production lúc ~09:31 UTC (user duyệt), ngay sau khi Vercel deploy `3b2a02c` (config `health-mart` trỏ sang file mới, gid 0) và trước lần sync đầu tiên của nguồn mới. Trước: 18.474 dòng ở `1tVJEcK…` / `167479012`; sau: cùng 18.474 dòng ở `1rI3PZUy…` / `0`, không còn dòng nguồn cũ. Lần sync kế tiếp (chạy tay bằng `vercel crons run /api/cron/sync-data`) thay chúng bằng dữ liệu file mới.

@@ -6,6 +6,12 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-06 — P&C: sửa agent_id trống trong pc_mart (FIONA bị tính 0.75 thay vì 0.60)
+
+- `refresh_pc_mart()` gán `agent_id` (EPS1001–EPS1004) bằng cách so `f.agent` với tên đầy đủ, nhưng `f.agent` đã được viết hoa ở bước `clean_excel` (`upper(btrim(agent))`). Từ `03f050d` (2026-06-16) tên so sánh là `'Fiona Huynh'`… viết thường nên không khớp dòng nào: `agent_id` trống 100% và `agent_commission_rate` của FIONA thành 0.75 thay vì 0.60.
+- Sửa: so với tên viết hoa (`'FIONA HUYNH'`, `'LINH LE'`, `'NAM NGUYEN'`, `'VUONG PHAM'`). Công thức commission không đổi.
+- Ảnh hưởng (số ngày 06/12): FIONA 1.758 dòng, `agent_commission_amount` $154.704,30 → $123.762,27 (−$30.940,57); `eps_commission_amount` tăng đúng số đó. Dashboard P&C và các số commission của FIONA / EPS đổi theo sau khi chạy `supabase/rollouts/2026-12-06-pc-mart-agent-id.sql` (hoàn tác: `.rollback.sql`; test DB tạm: `-test.sql`).
+
 ## 2026-12-06 — Health: đọc ngày có năm 2 chữ số ("7/31/26")
 
 - `parse_health_date_token` (SQL) và `getHealthPaidPeriodLabel` (`src/lib/health-paid-period.ts`) chỉ nhận năm 4 chữ số. Ô Paid To Date dạng `7/31/26 - 7/31/26` thành `paid_to_date = null`, nên dòng bị tính là chưa paid trên dashboard Health (36 dòng ngày 06/12).
