@@ -6,6 +6,13 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-09 — Enrollment: bỏ thông báo "record created" khi tạo deal
+
+- Theo yêu cầu chị Dung Ha: tạo deal Enrollment mới (cả 4 chương trình ACA / Medicare / Medicaid / Other Service) **không còn** gửi thông báo "record created" cho manager và Assistant của Agent.
+- Vẫn giữ: người được giao deal (caller / responsible / agent, người được chọn ở cột Person) nhận "assigned"; manager vẫn nhận khi deal tới stage chính (ACA/Medicare: Ready to enroll, Terminated; Medicaid: Urgent, Need apply, Approved; Other Service: Enrolled, Cancelled), QC needed (kể cả khi deal tạo ra đã ở stage QC) và nhắc quá hạn; comment / @mention không đổi.
+- Không đụng module Task: CS tạo task vẫn báo "task created" như cũ.
+- Thông báo "record created" cũ vẫn nằm trong chuông, vẫn hiển thị bình thường; chỉ không tạo thêm. Code: `buildCreateEnrollmentNotificationRows` (lib/enrollment/create-notifications.ts) bỏ tham số `createdRecipients`.
+
 ## 2026-12-06 — Slack bot đọc được mọi bảng để trả lời câu hỏi data
 
 - Role chỉ đọc `slack_bot_reader` của bot Slack (eps-slack-bot) giờ được SELECT mọi bảng / view trong schema `public`, kèm policy RLS `slack_bot_reader_select` trên mọi bảng. Trước chỉ 11 bảng cấu hình. Không bao giờ đọc được `portal_account.password_hash` và khoá `push_subscriptions`.

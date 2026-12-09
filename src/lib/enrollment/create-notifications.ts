@@ -8,16 +8,16 @@ import { isKeyStage } from "./key-stages";
 import type { EnrollmentOption, EnrollmentProgram } from "./types";
 
 /**
- * New enrollment records notify their caller/responsible people and every
- * active task.manage holder. Each recipient gets one, correctly worded row:
- * direct assignment takes precedence over the general created-record notice.
+ * A new enrollment record notifies only the people assigned to it: its
+ * caller/responsible/agent and anyone picked in a Person column. Managers and
+ * the Agent's Assistants get no "record created" notice (dropped 2026-12-09):
+ * they hear about the record at its key stages, QC and overdue instead.
  */
 export function buildCreateEnrollmentNotificationRows(input: {
   recordId: string;
   actorEmail: string;
   assignees: string[];
   personPicks?: ReadonlyArray<{ email: string; label: string }>;
-  createdRecipients: string[];
 }): EnrollmentNotificationInsertInput[] {
   const personDetails = new Map(
     (input.personPicks ?? []).map((pick) => [pick.email.trim().toLowerCase(), `Picked as ${pick.label}`]),
@@ -26,26 +26,16 @@ export function buildCreateEnrollmentNotificationRows(input: {
     [...personDetails.keys(), ...input.assignees],
     [input.actorEmail],
   );
-  const created = uniqueEnrollmentNotificationRecipients(input.createdRecipients, [
-    input.actorEmail,
-    ...assigned,
-  ]);
 
-  return uniqueEnrollmentNotificationRows([
-    ...assigned.map((recipient) => ({
+  return uniqueEnrollmentNotificationRows(
+    assigned.map((recipient) => ({
       recipient_email: recipient,
       record_id: input.recordId,
       type: "assigned" as const,
       actor_email: input.actorEmail,
       ...(personDetails.has(recipient) ? { detail: personDetails.get(recipient) } : {}),
     })),
-    ...created.map((recipient) => ({
-      recipient_email: recipient,
-      record_id: input.recordId,
-      type: "record_created" as const,
-      actor_email: input.actorEmail,
-    })),
-  ]);
+  );
 }
 
 /** Builds assignment notifications from the field-level change semantics. */

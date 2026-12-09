@@ -7,30 +7,32 @@ import {
 } from "./create-notifications";
 
 describe("new enrollment notification recipients", () => {
-  it("notifies task.manage holders when a record is created", () => {
+  it("sends no notice at all when nobody is assigned to the new record", () => {
     const rows = buildCreateEnrollmentNotificationRows({
       recordId: "record-1",
       actorEmail: "creator@example.com",
       assignees: [],
-      createdRecipients: ["manager@example.com"],
     });
 
-    expect(rows).toEqual([
-      {
-        recipient_email: "manager@example.com",
-        record_id: "record-1",
-        type: "record_created",
-        actor_email: "creator@example.com",
-      },
-    ]);
+    expect(rows).toEqual([]);
+  });
+
+  it("never sends a record_created notice", () => {
+    const rows = buildCreateEnrollmentNotificationRows({
+      recordId: "record-1",
+      actorEmail: "creator@example.com",
+      assignees: ["agent@example.com"],
+      personPicks: [{ email: "follow@example.com", label: "Follow up" }],
+    });
+
+    expect(rows.some((row) => row.type === "record_created")).toBe(false);
   });
 
   it("keeps assignment notices for assignees and avoids duplicate/self notices", () => {
     const rows = buildCreateEnrollmentNotificationRows({
       recordId: "record-1",
       actorEmail: "creator@example.com",
-      assignees: ["agent@example.com", "manager@example.com"],
-      createdRecipients: ["manager@example.com", "manager@example.com", "creator@example.com"],
+      assignees: ["agent@example.com", "manager@example.com", "manager@example.com", "creator@example.com"],
     });
 
     expect(rows.map((row) => [row.recipient_email, row.type])).toEqual([
@@ -176,7 +178,6 @@ describe("enrollment watchers in notifications", () => {
       actorEmail: "creator@x.com",
       assignees: ["agent@x.com"],
       personPicks: [{ email: "Follow@x.com", label: "Follow up" }],
-      createdRecipients: ["assistant@x.com"],
     });
     expect(rows).toEqual(expect.arrayContaining([
       expect.objectContaining({
@@ -184,7 +185,6 @@ describe("enrollment watchers in notifications", () => {
         type: "assigned",
         detail: "Picked as Follow up",
       }),
-      expect.objectContaining({ recipient_email: "assistant@x.com", type: "record_created" }),
     ]));
   });
 

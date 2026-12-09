@@ -377,8 +377,9 @@ export async function POST(request: Request) {
       `Enrollment task.manage recipient lookup failed: ${error instanceof Error ? error.message : "unknown error"}`
     );
   }
-  // People picked in a Person column at creation are assigned like the owners;
-  // the Agent's Assistants hear "record created", as for a new task.
+  // People picked in a Person column at creation are assigned like the owners.
+  // Managers and the Agent's Assistants get no "record created" notice; they
+  // are still told when the starting stage triggers QC (below).
   let pickedPeople: string[] = [];
   let personPicks: Array<{ email: string; label: string }> = [];
   let assistants: string[] = [];
@@ -401,7 +402,6 @@ export async function POST(request: Request) {
       ...enrollmentRecordOwnerEmails(record).filter((value): value is string => Boolean(value)),
     ],
     personPicks,
-    createdRecipients: [...taskManagerEmails, ...assistants],
   });
   // Ghi dòng thông báo trong request (dữ liệu, phải bền); realtime + push của
   // chúng chạy sau response — xem lib/after-response.ts.
