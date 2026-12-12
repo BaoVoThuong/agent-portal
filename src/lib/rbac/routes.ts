@@ -49,6 +49,10 @@ const ACCESSIBLE_ROUTES: PermissionRoute[] = [
     ],
   },
   {
+    href: "/dashboard/staff",
+    anyPermission: [PERMISSIONS.STAFF_DASHBOARD_VIEW],
+  },
+  {
     href: "/tasks",
     anyPermission: [PERMISSIONS.TASK_MANAGE, PERMISSIONS.TASK_WORK],
   },

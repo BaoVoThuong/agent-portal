@@ -70,6 +70,7 @@ const menuData: MenuItem[] = [
       PERMISSIONS.AGENT_DASHBOARD_PC,
       PERMISSIONS.COMPANY_DASHBOARD_HEALTH,
       PERMISSIONS.COMPANY_DASHBOARD_PC,
+      PERMISSIONS.STAFF_DASHBOARD_VIEW,
     ],
     children: [
       {
@@ -87,6 +88,11 @@ const menuData: MenuItem[] = [
           PERMISSIONS.AGENT_DASHBOARD_PC,
           PERMISSIONS.COMPANY_DASHBOARD_PC,
         ],
+      },
+      {
+        href: "/dashboard/staff",
+        label: "Staff Performance",
+        anyPermission: [PERMISSIONS.STAFF_DASHBOARD_VIEW],
       },
     ],
   },

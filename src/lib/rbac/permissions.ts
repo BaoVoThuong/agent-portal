@@ -13,6 +13,7 @@ export const PERMISSIONS = {
   COMPANY_DASHBOARD_HEALTH: "company_dashboard.health",
   COMPANY_DASHBOARD_PC: "company_dashboard.pc",
   COMPANY_VIEW_ALL: "company.view_all",
+  STAFF_DASHBOARD_VIEW: "staff_dashboard.view",
   ACCOUNT_MANAGER: "management.account_manager",
   ROLE_MANAGER: "management.role_manager",
   SLACK_BOT_MANAGE: "slack_bot.manage",
@@ -225,6 +226,15 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
     groupLabel: "Dashboard",
     description: "View the company-wide P&C Sales Dashboard.",
     sortOrder: 400,
+  },
+  {
+    key: PERMISSIONS.STAFF_DASHBOARD_VIEW,
+    label: "Staff Performance",
+    groupKey: "dashboard",
+    groupLabel: "Dashboard",
+    description:
+      "View the Staff Performance dashboard: every staff member's Task and Enrollment work, by day, by period and all time.",
+    sortOrder: 450,
   },
   {
     key: PERMISSIONS.COMPANY_VIEW_ALL,

@@ -14,7 +14,7 @@ const TASK = /^TASK_/;
 const LEAD = /^LEAD_/;
 const PROVIDER = /^AUTOMATION_PROVIDER_/;
 const REGISTRATION = /^CUSTOMER_REGISTRATION_/;
-const DASHBOARD = /^(AGENT_DASHBOARD_|COMPANY_DASHBOARD_|COMPANY_VIEW_ALL$)/;
+const DASHBOARD = /^(AGENT_DASHBOARD_|COMPANY_DASHBOARD_|COMPANY_VIEW_ALL$|STAFF_DASHBOARD_VIEW$)/;
 const ACCOUNT_MANAGER = /^ACCOUNT_MANAGER$/;
 const ROLE_MANAGER = /^ROLE_MANAGER$/;
 const SLACK_BOT = /^SLACK_BOT_MANAGE$/;
@@ -40,6 +40,7 @@ const MODULES: Array<{ prefix: string; allowed: RegExp; module: string }> = [
   { prefix: "app/(authed)/page.tsx", allowed: REGISTRATION, module: "Customer Registration" },
   { prefix: "app/(authed)/dashboard/", allowed: DASHBOARD, module: "Dashboard" },
   { prefix: "app/(authed)/sales-dashboard/", allowed: DASHBOARD, module: "Dashboard" },
+  { prefix: "lib/staff-performance/", allowed: DASHBOARD, module: "Dashboard" },
   { prefix: "app/api/ai/dashboard-chat/", allowed: DASHBOARD, module: "Dashboard" },
   { prefix: "app/api/dashboard-filter-defaults/", allowed: DASHBOARD, module: "Dashboard" },
   { prefix: "app/api/admin/users/", allowed: ACCOUNT_MANAGER, module: "Account Manager" },

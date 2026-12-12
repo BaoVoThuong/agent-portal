@@ -6,6 +6,17 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-13 — Dashboard Staff Performance (/dashboard/staff)
+
+- Quyền mới `staff_dashboard.view` ("Staff Performance", nhóm Dashboard, nằm ở mục "Other" của Role Manager). Ai được tick thì thấy **Dashboard → Staff Performance**; Admin có sẵn.
+- Hai tab **Task** (mặc định) và **Enrollment** (`?view=enrollment`). Bộ lọc: khoảng ngày (mặc định **All time**, bắt đầu từ task / enrollment đầu tiên), chương trình (chỉ tab Enrollment), người, và **Stuck**.
+- **Một mẫu chung:** chọn khoảng ngày nào thì chỉ tính task / enrollment **được thêm trong khoảng đó**, mọi số là "trong N cái này, giờ đang ở đâu" và luôn cộng lại khớp (Reached Enrolled + Still in progress + Terminated = Enrollments added; Done + Still open + Cancelled = New tasks).
+- Dùng chữ "enrollment", không dùng "record". **Terminated** = đang ở stage kết thúc mà không enroll (Terminated, Cancelled, Denied, Can not contact, ID card unavailable). **Reached Enrolled** = từng tới Enrolled, theo luật của Enrollment Overview (`aca-overview-enrolled.ts`, phân loại ở `lib/staff-performance/stages.ts`). **Still in progress** = chưa tới Enrolled và chưa Terminated (đã Enrolled đang chờ ID card / PCP không tính).
+- **Kẹt (Stuck) = nằm ở một stage quá N ngày.** N mặc định = mức đang đặt ở Enrollment Overview (3 ngày), đổi ở bộ lọc Stuck (1 / 3 / 7 / 10 / 14 / 30 ngày, giữ trên URL `?stuck=`). Task trong Backlog không bao giờ tính kẹt.
+- Mỗi tab: khung nhận xét tự động (so với khoảng liền trước cùng số ngày), 4 thẻ số, biểu đồ thêm mới theo **Day / Week / Month** (mặc định Week; tuần thứ Hai → Chủ nhật, ghi theo ngày cuối tuần; kỳ bằng 0 bị bỏ) tô theo kết quả hiện tại, **bảng "đang ở stage nào" theo thời gian** (hàng = stage, mỗi cột chụp lúc cuối ngày / tuần / tháng, mới nhất bên trái; cả cột = 100% số đã thêm tới lúc đó; số nhỏ +/− = thay đổi so với lần chụp trước; tab Enrollment có lọc service riêng), bảng theo người (bấm tên để lọc), theo chương trình + Agent (Enrollment) hoặc theo danh mục (Task), biểu đồ "đang chờ ở stage nào" (kẹt tô đỏ), danh sách task quá hạn.
+- Ghi công: task tính cho người được giao lúc Done (`task_assignment_cycles`, thiếu thì `assignee_email`) hoặc đang giữ; task 2 người tính cho cả hai, dòng tổng tính 1. Enrollment tính cho Responsible Enroll.
+- Hàm SQL (chỉ service_role gọi): `staff_perf_task_owners`, `staff_perf_records`, `staff_perf_tasks`, `staff_perf_stage_moves` (trang dùng), `staff_perf_thresholds` (còn trên prod, trang không dùng). Ba rollout `supabase/rollouts/2026-12-12-staff-performance*.sql` đã chạy production theo thứ tự (bản đầu → -overview → -cohort; hai bản đầu tạo các hàm theo-hoạt-động mà -cohort đã xoá).
+
 ## 2026-12-09 — Enrollment: bỏ thông báo "record created" khi tạo deal
 
 - Theo yêu cầu chị Dung Ha: tạo deal Enrollment mới (cả 4 chương trình ACA / Medicare / Medicaid / Other Service) **không còn** gửi thông báo "record created" cho manager và Assistant của Agent.

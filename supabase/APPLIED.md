@@ -13,6 +13,28 @@ Ba thư mục, ba vai trò khác nhau:
 
 ---
 
+## 2026-12-13 — Staff Performance: một mẫu chung (rollout lần 3)
+
+- Đã chạy `rollouts/2026-12-12-staff-performance-cohort.sql` trên Portal production bằng Supabase CLI (Bảo duyệt, ~17:10 UTC 13/12), kèm `notify pgrst, 'reload schema'` trong file.
+  - Thêm `staff_perf_records`, `staff_perf_tasks`, `staff_perf_stage_moves`, `staff_perf_thresholds`; xoá `staff_perf_daily`, `staff_perf_task_daily`, `staff_perf_program_daily`, `staff_perf_range`, `staff_perf_now`.
+  - Kiểm: còn đúng 5 hàm `staff_perf_*` (4 mới + `staff_perf_task_owners`), anon không gọi được. Trước khi chạy đã thử bản tạm `pg_temp` trên prod: records ~1.550 dòng, tasks ~860, stage_moves 6.420 + 4.987 dòng (~0,9MB).
+- Chỉ đổi hàm, không đổi dữ liệu. Chạy lại được (chạy sau hai rollout 2026-12-12-staff-performance*.sql).
+
+## 2026-12-12 — Staff Performance: 2 tab Task / Enrollment (rollout lần 2)
+
+- Đã chạy `rollouts/2026-12-12-staff-performance-overview.sql` trên Portal production bằng Supabase CLI (Bảo duyệt, ~16:32 UTC), sau đó `notify pgrst, 'reload schema'`.
+  - Thêm `staff_perf_task_daily`, `staff_perf_program_daily`; thay `staff_perf_daily` (+2 cột), `staff_perf_now` (+`backlog`), `staff_perf_range` (+`p_completed`, +`added`; bản 6 tham số cũ đã xoá).
+  - Kiểm: còn đúng 6 hàm `staff_perf_*`, mỗi tên một bản, anon không gọi được. Trước khi chạy đã thử bản tạm `pg_temp` trên prod: daily 157ms, task_daily 14ms, program_daily 24ms, range 30 ngày 112ms, now 17ms.
+- Chỉ đổi hàm, không đổi dữ liệu. Chạy lại được (chạy sau rollout đầu).
+
+## 2026-12-12 — Staff Performance Dashboard
+
+- Đã chạy `rollouts/2026-12-12-staff-performance.sql` trên Portal production bằng Supabase CLI (Bảo duyệt, ~15:45 UTC).
+  - Tạo 4 hàm `staff_perf_task_owners`, `staff_perf_daily`, `staff_perf_range`, `staff_perf_now`: anon không gọi được, chỉ service_role.
+  - Thêm quyền `staff_dashboard.view` (Staff Performance, nhóm Dashboard, sort 450), cấp cho role Admin.
+  - Kiểm: `staff_perf_daily` trả 1.588 dòng (người × ngày). Trước khi chạy đã thử bản tạm `pg_temp` trên prod: daily 159ms, range 1 ngày 56ms, range all time 257ms, now 25ms.
+- Chỉ thêm hàm + quyền, không đổi dữ liệu. Chạy lại được.
+
 ## 2026-12-06 — Slack bot đọc mọi bảng public (R1)
 
 - Đã chạy `rollouts/2026-12-06-slack-bot-read-all.sql` trên Portal production bằng Supabase CLI (Bảo duyệt, tối 06/12).
