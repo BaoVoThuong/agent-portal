@@ -748,7 +748,7 @@ values
   ('agent_dashboard.pc', 'Agent - P&C', 'View P&C dashboard. Scope limited to own data unless View All Agents is granted.', 'dashboard', 'Dashboard', 200),
   ('company_dashboard.health', 'Company - Health', 'View the company-wide Health Sales Dashboard.', 'dashboard', 'Dashboard', 300),
   ('company_dashboard.pc', 'Company - P&C', 'View the company-wide P&C Sales Dashboard.', 'dashboard', 'Dashboard', 400),
-  ('staff_dashboard.view', 'Staff Performance', 'View the Staff Performance dashboard: every staff member''s Task and Enrollment work, by day, by period and all time.', 'dashboard', 'Dashboard', 450),
+  ('staff_dashboard.view', 'Task Tracking', 'View the Task Tracking dashboard: every staff member''s Task and Enrollment work, by day, by period and all time.', 'dashboard', 'Dashboard', 450),
   ('company.view_all', 'View All Agents', 'See all agents'' data in the Agent Dashboard.', 'dashboard', 'Dashboard', 500),
   ('management.account_manager', 'Account Manager', 'Create accounts, assign roles, update status, reset passwords, and manage Agents and Assistants.', 'management', 'Management', 100),
   ('management.notification_alerts', 'Notification Alerts', 'Turn notification sounds, pop-ups and push on or off for each user. Mentions and assignments still alert.', 'management', 'Management', 150),

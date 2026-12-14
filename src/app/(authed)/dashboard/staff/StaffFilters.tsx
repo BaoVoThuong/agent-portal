@@ -44,7 +44,7 @@ function Dropdown({
   const ref = useOutsideClose(open, () => setOpen(false));
   return (
     <div ref={ref} className={`relative ${wide ? "dashboard-filter-wide" : ""}`}>
-      <button type="button" onClick={() => setOpen(!open)} className="dashboard-filter-button min-w-[11rem]" aria-expanded={open}>
+      <button type="button" onClick={() => setOpen(!open)} className="dashboard-filter-button" aria-expanded={open}>
         <span className="truncate">{label}</span>
         <span className="text-[#667085]" aria-hidden="true">
           ▾
@@ -231,12 +231,11 @@ export function StaffPersonFilter({
 }
 
 const VIEWS: Array<{ value: StaffView; label: string }> = [
-  { value: "overall", label: "Overall" },
   { value: "task", label: "Task" },
   { value: "enrollment", label: "Enrollment" },
 ];
 
-/** Ba tab Overall / Task / Enrollment, cùng kiểu với DashboardViewSwitch (Agent / Company). */
+/** Hai tab Task / Enrollment, cùng kiểu với DashboardViewSwitch (Agent / Company). */
 export function StaffViewSwitch({ view, onChange }: { view: StaffView; onChange: (view: StaffView) => void }) {
   return (
     <div className="inline-flex h-9 shrink-0 overflow-hidden rounded-lg border border-slate-300 bg-white p-0.5 shadow-sm">
@@ -268,7 +267,7 @@ export function StaffStuckFilter({ days, defaultDays, onChange }: { days: number
   const [open, setOpen] = useState(false);
   const options = STUCK_DAYS.includes(days) ? STUCK_DAYS : [...STUCK_DAYS, days].sort((a, b) => a - b);
   return (
-    <Dropdown label={`Stuck: over ${daysLabel(days)}`} title="Stuck = in one stage for more than" width="16rem" open={open} setOpen={setOpen}>
+    <Dropdown label={`Stuck: over ${daysLabel(days)}`} title="Stuck in one stage, or no action, for more than" width="16rem" open={open} setOpen={setOpen}>
       {options.map((value) => (
         <label key={value} className="dashboard-filter-option">
           <input

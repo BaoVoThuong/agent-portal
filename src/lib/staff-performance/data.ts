@@ -3,11 +3,15 @@ import "server-only";
 import { ACA_OVERVIEW_DEFAULT_THRESHOLD_DAYS, ACA_OVERVIEW_THRESHOLD_DAYS } from "@/lib/enrollment/aca-overview-types";
 import { fetchEnrollmentOptionData } from "@/lib/enrollment/options";
 import { ENROLLMENT_PROGRAMS, type EnrollmentProgram } from "@/lib/enrollment/types";
+import { canAccessEnrollment } from "@/lib/enrollment/access";
+import { applyEnrollmentScope, resolveEnrollmentScope } from "@/lib/enrollment/scope";
+import { readAllRowsById } from "@/lib/pagination/all-rows";
+import { fetchAllByKeyset } from "@/lib/pagination/keyset";
 import { getSupabaseAdmin } from "@/lib/supabase";
 import { dayOfEpoch } from "./cohort";
 import { previousRange } from "./dates";
 import { classifyProgramStages, stageParams } from "./stages";
-import { TASK_STATUSES } from "@/lib/tasks/types";
+import { TASK_STATUSES, type TaskActor } from "@/lib/tasks/types";
 import type { EnrollmentTuple, StaffCategory, StaffDateRange, StaffSnapshot, StageMoves, TaskTuple } from "./types";
 
 async function rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
@@ -39,7 +43,46 @@ async function fetchCategories(): Promise<StaffCategory[]> {
   return (data ?? []) as StaffCategory[];
 }
 
+/** Task → lần action gần nhất (sửa, đổi stage, đổi người, comment, đính kèm), epoch giây. */
+async function fetchTaskLastActions(): Promise<Map<string, number>> {
+  const { rows, truncated } = await fetchAllByKeyset<{ id: string; last_activity_at: string | null }>(
+    async (afterId) => {
+      let query = getSupabaseAdmin()
+        .from("tasks")
+        .select("id,last_activity_at", afterId === null ? { count: "exact" } : undefined)
+        .is("archived_at", null)
+        .order("id", { ascending: true })
+        .limit(1000);
+      if (afterId !== null) query = query.gt("id", afterId);
+      const { data, error, count } = await query;
+      return { rows: data, error, count };
+    },
+    { maxRows: 20_000, isTransient: () => false },
+  );
+  if (truncated) throw new Error("Too many tasks to read their last action.");
+  return new Map(rows.flatMap((row) => (row.last_activity_at ? [[row.id, Math.floor(new Date(row.last_activity_at).getTime() / 1000)] as const] : [])));
+}
+
 type RawMoves = { enrollment: [string, number, string][]; task: [string, number, string][] };
+
+/** Số thứ tự và tên khách của những hồ sơ người đang mở trang được xem; ngoài quyền thì không trả về. */
+async function fetchVisibleClients(viewer: TaskActor): Promise<Map<string, [number | null, string]>> {
+  if (!canAccessEnrollment(viewer)) return new Map();
+  const scope = await resolveEnrollmentScope(viewer);
+  const { data, error } = await readAllRowsById<{ id: string; display_number: number | null; client_name: string | null }>((afterId, pageSize, withCount) => {
+    let query = getSupabaseAdmin()
+      .from("enrollment_records")
+      .select("id,display_number,client_name", withCount ? { count: "exact" } : undefined)
+      .is("archived_at", null);
+    if (afterId) query = query.gt("id", afterId);
+    return applyEnrollmentScope(query, scope).order("id", { ascending: true }).limit(pageSize);
+  });
+  if (error) throw new Error(error.message ?? "Could not read enrollment clients.");
+  return new Map((data ?? []).map((row) => [row.id, [row.display_number, row.client_name ?? ""]]));
+}
+
+/** Tuple như hàm SQL trả về, chưa ghép lần action gần nhất. */
+type RawTaskTuple = TaskTuple extends [...infer Head, unknown] ? Head : never;
 
 /** Chỉ giữ lần vào stage của enrollment / task thuộc khoảng đang xem, đổi ngày và stage thành chỉ số. */
 function packMoves(raw: RawMoves, enrollmentIds: Set<string>, taskIds: Set<string>, stageIds: string[]): StageMoves {
@@ -80,6 +123,7 @@ export async function fetchStaffSnapshot(params: {
   range: StaffDateRange;
   program: EnrollmentProgram | null;
   today: string;
+  viewer: TaskActor;
   now?: Date;
 }): Promise<StaffSnapshot> {
   const [optionData, thresholdDays, names, categories] = await Promise.all([
@@ -91,16 +135,19 @@ export async function fetchStaffSnapshot(params: {
   const stages = ENROLLMENT_PROGRAMS.flatMap((program, index) => classifyProgramStages(program, optionData[index].options));
   const stageArgs = stageParams(stages);
 
-  const [enrollments, tasks, moves] = await Promise.all([
+  const [enrollments, rawTasks, moves, lastActions, clients] = await Promise.all([
     rpc<EnrollmentTuple[]>("staff_perf_records", {
       p_program: null,
       p_reached: stageArgs.reached,
       p_lost: stageArgs.lost,
       p_order: stageArgs.order,
     }),
-    rpc<TaskTuple[]>("staff_perf_tasks", {}),
+    rpc<RawTaskTuple[]>("staff_perf_tasks", {}),
     rpc<RawMoves>("staff_perf_stage_moves", {}),
+    fetchTaskLastActions(),
+    fetchVisibleClients(params.viewer),
   ]);
+  const tasks = rawTasks.map((tuple): TaskTuple => [...tuple, lastActions.get(tuple[0]) ?? null]);
 
   const previous = previousRange(params.range);
   const from = previous?.from ?? params.range.from;
@@ -127,6 +174,7 @@ export async function fetchStaffSnapshot(params: {
     thresholdDays,
     stages,
     categories,
+    clients: Object.fromEntries([...clients].filter(([id]) => enrollmentIds.has(id))),
     names,
   };
 }

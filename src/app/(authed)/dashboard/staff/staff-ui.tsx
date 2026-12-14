@@ -225,6 +225,7 @@ export function daysText(days: number): string {
 
 export type Column<Row> = {
   key: string;
+  /** Có thể xuống dòng bằng \n để cột hẹp lại. */
   label: string;
   /** Câu giải thích khi rê chuột lên tên cột. */
   hint?: string;
@@ -234,7 +235,7 @@ export type Column<Row> = {
   left?: boolean;
 };
 
-const TH = "sticky top-0 z-10 border-b border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-600 whitespace-nowrap";
+const TH = "sticky top-0 z-10 border-b border-slate-200 bg-slate-50 px-3 py-2.5 align-bottom text-xs font-semibold text-slate-600 whitespace-pre";
 const TD = "border-b border-slate-100 px-3 py-2.5 tabular-nums text-slate-700 whitespace-nowrap";
 
 /** Bảng sắp xếp được; dòng tổng cố định ở đầu, dòng đang chọn tô xanh. */
@@ -247,6 +248,11 @@ export function DataTable<Row>({
   selectedKey,
   onRowClick,
   maxHeight = 560,
+  fit = false,
+  limit,
+  canOpenCell,
+  activeCell,
+  onCellClick,
 }: {
   columns: Column<Row>[];
   rows: Row[];
@@ -257,7 +263,35 @@ export function DataTable<Row>({
   onRowClick?: (row: Row) => void;
   /** "none" = hiện hết, không cuộn bên trong. */
   maxHeight?: number | "none";
+  /** Ô gọn lại, tên dài xuống dòng, mũi tên chỉ ở cột đang sắp, để cả bảng vừa khung mà không cuộn ngang. */
+  fit?: boolean;
+  /** Chỉ hiện bấy nhiêu dòng đầu, có nút hiện hết. */
+  limit?: number;
+  /** Ô số bấm được (mở danh sách phía dưới bảng). */
+  canOpenCell?: (row: Row, column: string) => boolean;
+  activeCell?: { row: string; column: string } | null;
+  onCellClick?: (row: Row, column: string) => void;
 }) {
+  const pad = fit ? "!px-2 !py-2" : "";
+  const [showAll, setShowAll] = useState(false);
+  const cell = (row: Row, column: Column<Row>) => {
+    if (!onCellClick || !canOpenCell?.(row, column.key)) return column.render(row);
+    const active = activeCell?.row === rowKey(row) && activeCell.column === column.key;
+    return (
+      <button
+        type="button"
+        aria-pressed={active}
+        title="Show the list below"
+        onClick={(event) => {
+          event.stopPropagation();
+          onCellClick(row, column.key);
+        }}
+        className={`-mx-1.5 -my-0.5 rounded px-1.5 py-0.5 underline-offset-2 hover:bg-[#dbe9fa] hover:underline ${active ? "bg-[#dbe9fa] ring-1 ring-[#1f5b96]" : ""}`}
+      >
+        {column.render(row)}
+      </button>
+    );
+  };
   const [sort, setSort] = useState<{ key: string; desc: boolean }>({ key: initialSort, desc: true });
   const sorted = useMemo(() => {
     const column = columns.find((item) => item.key === sort.key);
@@ -280,17 +314,19 @@ export function DataTable<Row>({
         <thead>
           <tr>
             {columns.map((column) => (
-              <th key={column.key} className={`${TH} ${column.left ? "text-left" : "text-right"}`} title={column.hint}>
+              <th key={column.key} className={`${TH} ${pad} ${column.left ? "text-left" : "text-right"}`} title={column.hint}>
                 {column.sort ? (
                   <button
                     type="button"
-                    className="inline-flex items-center gap-1 hover:text-slate-900"
+                    className="inline-flex items-end gap-1 [text-align:inherit] hover:text-slate-900"
                     onClick={() => setSort((current) => ({ key: column.key, desc: current.key === column.key ? !current.desc : true }))}
                   >
                     {column.label}
-                    <span className={sort.key === column.key ? "text-slate-900" : "text-slate-300"} aria-hidden>
-                      {sort.key === column.key && !sort.desc ? "↑" : "↓"}
-                    </span>
+                    {fit && sort.key !== column.key ? null : (
+                      <span className={sort.key === column.key ? "text-slate-900" : "text-slate-300"} aria-hidden>
+                        {sort.key === column.key && !sort.desc ? "↑" : "↓"}
+                      </span>
+                    )}
                   </button>
                 ) : (
                   column.label
@@ -303,13 +339,13 @@ export function DataTable<Row>({
           {total ? (
             <tr className="bg-slate-50 font-semibold">
               {columns.map((column) => (
-                <td key={column.key} className={`${TD} text-slate-900 ${column.left ? "text-left" : "text-right"}`}>
-                  {column.render(total)}
+                <td key={column.key} className={`${TD} ${pad} text-slate-900 ${column.left ? "text-left" : "text-right"} ${fit && column.left ? "!whitespace-normal" : ""}`}>
+                  {cell(total, column)}
                 </td>
               ))}
             </tr>
           ) : null}
-          {sorted.map((row) => {
+          {(limit && !showAll ? sorted.slice(0, limit) : sorted).map((row) => {
             const key = rowKey(row);
             return (
               <tr
@@ -318,8 +354,8 @@ export function DataTable<Row>({
                 className={`${onRowClick ? "cursor-pointer hover:bg-slate-50" : ""} ${selectedKey === key ? "!bg-[#eaf2fc]" : ""}`}
               >
                 {columns.map((column) => (
-                  <td key={column.key} className={`${TD} ${column.left ? "text-left" : "text-right"}`}>
-                    {column.render(row)}
+                  <td key={column.key} className={`${TD} ${pad} ${column.left ? "text-left" : "text-right"} ${fit && column.left ? "!whitespace-normal" : ""}`}>
+                    {cell(row, column)}
                   </td>
                 ))}
               </tr>
@@ -327,6 +363,11 @@ export function DataTable<Row>({
           })}
         </tbody>
       </table>
+      {limit && !showAll && sorted.length > limit ? (
+        <button type="button" onClick={() => setShowAll(true)} className="w-full bg-slate-50 py-2 text-sm font-semibold text-[#1f5b96] hover:underline">
+          Show all {formatInt(sorted.length)}
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -350,15 +391,23 @@ function columnHeader(column: StockColumn, grain: Grain, today: string): { top: 
   return { top: column.asOf === today ? "Today" : formatDay(column.asOf), sub: formatWeekday(column.asOf) };
 }
 
-function ChangeText({ value, light }: { value: number | undefined; light: boolean }) {
-  if (!value) return <div className="h-4" />;
-  return <div className={`text-[11px] font-semibold leading-4 ${light ? "text-white/85" : value > 0 ? "text-[#0a7a52]" : "text-[#c23333]"}`}>{value > 0 ? `+${value}` : `−${-value}`}</div>;
+/** "95 (+3)": số bên phải, thay đổi trong ngoặc bên trái, để các dòng thẳng hàng. */
+function CountChange({ value, change, light = false, compact = false, plain = false, zeroClass = "text-slate-300" }: { value: number; change: number | undefined; light?: boolean; compact?: boolean; plain?: boolean; zeroClass?: string }) {
+  if (plain) return <span className={value ? "" : zeroClass}>{formatInt(value)}</span>;
+  return (
+    <span className={`inline-grid items-baseline gap-x-1 whitespace-nowrap ${compact ? "grid-cols-[2.5rem_2.25rem]" : "grid-cols-[3rem_2.75rem]"}`}>
+      <span className={`text-right ${value ? "" : zeroClass}`}>{formatInt(value)}</span>
+      {change ? (
+        <span className={`text-left text-xs font-semibold ${light ? "text-white/90" : change > 0 ? "text-[#0a7a52]" : "text-[#c23333]"}`}>{change > 0 ? `(+${change})` : `(−${-change})`}</span>
+      ) : null}
+    </span>
+  );
 }
 
 /**
  * Bảng "đang ở stage nào": hàng là stage (theo thứ tự quy trình, gom theo chương trình),
  * mỗi cột chụp lúc cuối ngày / tuần / tháng — mới nhất bên trái. Ô = số đang nằm ở stage
- * đó lúc chụp, số nhỏ bên dưới = thay đổi so với cột bên phải (lần chụp trước).
+ * đó lúc chụp, số trong ngoặc = thay đổi so với cột bên phải (lần chụp trước).
  */
 export function StageStockTable({ stages, columns, grain, today }: { stages: StageColumn[]; columns: StockColumn[]; grain: Grain; today: string }) {
   const used = new Set(columns.flatMap((column) => [...column.counts.keys(), ...column.change.keys()]));
@@ -367,7 +416,7 @@ export function StageStockTable({ stages, columns, grain, today }: { stages: Sta
 
   const nameCell = "sticky left-0 z-[6] w-[210px] min-w-[210px] max-w-[210px] truncate border-b border-r border-slate-200 bg-white px-3 py-1.5 text-left text-slate-700";
   const head = "border-b border-slate-200 bg-slate-50 px-1.5 py-2 text-xs font-semibold text-slate-600";
-  const cell = "min-w-[60px] border-b border-r border-white px-1.5 pb-1 pt-1.5 text-center tabular-nums leading-5";
+  const cell = "min-w-[112px] border-b border-r border-white px-1.5 py-2 text-center tabular-nums leading-5";
   const rows: ReactNode[] = [];
   let group: string | null = null;
   for (const stage of shown) {
@@ -395,8 +444,7 @@ export function StageStockTable({ stages, columns, grain, today }: { stages: Sta
               style={style}
               title={value ? `${stage.label}: ${formatInt(value)} of ${formatInt(column.total)} (${formatPct(value / column.total)})` : undefined}
             >
-              {value ? formatInt(value) : <span className="text-slate-300">0</span>}
-              <ChangeText value={column.change.get(stage.key)} light={Boolean(style.color === "#fff")} />
+              <CountChange value={value} change={column.change.get(stage.key)} light={style.color === "#fff"} />
             </td>
           );
         })}
@@ -413,7 +461,7 @@ export function StageStockTable({ stages, columns, grain, today }: { stages: Sta
             {columns.map((column) => {
               const label = columnHeader(column, grain, today);
               return (
-                <th key={column.start} className={`${head} min-w-[60px] whitespace-nowrap text-center leading-4`} title={`As of the end of ${formatDay(column.asOf, true)}`}>
+                <th key={column.start} className={`${head} min-w-[112px] whitespace-nowrap text-center leading-4`} title={`As of the end of ${formatDay(column.asOf, true)}`}>
                   {label.top}
                   <div className="font-normal text-slate-400">{label.sub}</div>
                 </th>
@@ -426,8 +474,7 @@ export function StageStockTable({ stages, columns, grain, today }: { stages: Sta
             <td className={`${nameCell} !bg-slate-50 text-slate-900`}>All stages</td>
             {columns.map((column) => (
               <td key={column.start} className={`${cell} bg-slate-50 text-slate-900`}>
-                {formatInt(column.total)}
-                <ChangeText value={column.totalChange} light={false} />
+                <CountChange value={column.total} change={column.totalChange} />
               </td>
             ))}
           </tr>
@@ -455,8 +502,9 @@ export function CompareSwitch({ days, onChange }: { days: number; onChange: (day
 }
 
 /**
- * Bảng theo người: hàng là người, cột là stage. Ô = số đang ở stage đó lúc cuối hôm nay,
- * số nhỏ bên dưới = thay đổi so với lúc cuối ngày so sánh. Hàng đầu là cả nhóm (mỗi món tính một lần).
+ * Bảng theo người: hàng là stage (gom theo chương trình), cột là người — cùng chiều với
+ * StageStockTable. Ô = số người đó đang có ở stage đó, số trong ngoặc = thay đổi so với lúc
+ * cuối ngày so sánh. Cột đầu là cả nhóm (mỗi món tính một lần). Bấm tên ở đầu cột để lọc.
  */
 export function PersonStageTable({
   stages,
@@ -465,7 +513,7 @@ export function PersonStageTable({
   nameOf,
   compareLabel,
   selectedKey,
-  onRowClick,
+  onSelect,
 }: {
   stages: StageColumn[];
   rows: PersonStock[];
@@ -473,85 +521,92 @@ export function PersonStageTable({
   nameOf: (key: string) => string;
   compareLabel: string;
   selectedKey: string | null;
-  onRowClick: (key: string) => void;
+  onSelect: (key: string) => void;
 }) {
   const used = new Set([...all.now.keys(), ...all.before.keys()]);
   const shown = stages.filter((stage) => used.has(stage.key));
-  const groups: Array<{ label: string; span: number }> = [];
-  for (const stage of shown) {
-    const label = stage.group ?? "";
-    if (groups.at(-1)?.label === label) groups[groups.length - 1].span += 1;
-    else groups.push({ label, span: 1 });
-  }
-  const showGroups = groups.length > 1;
+  const showGroups = new Set(shown.map((stage) => stage.group ?? "")).size > 1;
+  // Người không có thay đổi nào: cả cột canh giữa dưới tên, khỏi chừa chỗ cho phần trong ngoặc.
+  const changed = (row: PersonStock) => row.total !== row.totalBefore || shown.some((stage) => (row.now.get(stage.key) ?? 0) !== (row.before.get(stage.key) ?? 0));
+  const people = [
+    { row: all, label: "Everyone", top: true, plain: !changed(all) },
+    ...rows.map((row) => ({ row, label: nameOf(row.key), top: false, plain: !changed(row) })),
+  ];
+  // Vạch dọc giữa từng người; vạch đậm sau cột Everyone.
+  const divider = (top: boolean) => (top ? "border-r-2 border-r-slate-400" : "border-r border-r-slate-300");
 
-  const nameCell = "sticky left-0 z-[6] w-[200px] min-w-[200px] max-w-[200px] truncate border-b border-r border-slate-200 bg-white px-3 py-1.5 text-left";
+  const nameCell = "sticky left-0 z-[6] w-[210px] min-w-[210px] max-w-[210px] truncate border-b border-r border-slate-200 bg-white px-3 py-1.5 text-left text-slate-700";
   const head = "border-b border-slate-200 bg-slate-50 px-1.5 py-2 text-xs font-semibold text-slate-600";
-  const cell = "min-w-[72px] border-b border-r border-white px-1.5 pb-1 pt-1.5 text-center tabular-nums leading-5";
+  const cell = "min-w-[88px] border-b border-b-slate-200 px-1 py-2 text-center tabular-nums leading-5";
 
-  const line = (row: PersonStock, label: string, top: boolean) => {
-    const selected = row.key === selectedKey;
-    return (
-      <tr
-        key={top ? "__all__" : row.key}
-        className={top ? "font-semibold" : `cursor-pointer hover:bg-slate-50 ${selected ? "bg-[#eef5fc]" : ""}`}
-        onClick={top ? undefined : () => onRowClick(row.key)}
-      >
-        <td className={`${nameCell} ${top ? "!bg-slate-50 text-slate-900" : selected ? "!bg-[#eef5fc] font-semibold text-[#1f5b96]" : "text-slate-700"}`} title={label}>
-          {label}
+  const lines: ReactNode[] = [];
+  let group: string | null = null;
+  for (const stage of shown) {
+    if (showGroups && stage.group !== group) {
+      group = stage.group ?? "";
+      lines.push(
+        <tr key={`group-${group}`}>
+          <td className={`${nameCell} !bg-slate-100 font-semibold text-slate-900`}>{group}</td>
+          <td colSpan={people.length} className="border-b border-slate-200 bg-slate-100" />
+        </tr>,
+      );
+    }
+    lines.push(
+      <tr key={stage.key}>
+        <td className={nameCell} title={stage.label}>
+          {stage.label}
         </td>
-        <td className={`${cell} ${top ? "bg-slate-50" : "bg-slate-50/60"} font-semibold text-slate-900`} title={`${label}: ${formatInt(row.totalBefore)} ${compareLabel}`}>
-          {formatInt(row.total)}
-          <ChangeText value={row.total - row.totalBefore} light={false} />
-        </td>
-        {shown.map((stage) => {
+        {people.map(({ row, label, top, plain }) => {
           const value = row.now.get(stage.key) ?? 0;
           const before = row.before.get(stage.key) ?? 0;
           const style = top ? {} : heat(row.total ? value / row.total : 0);
           return (
             <td
-              key={stage.key}
-              className={`${cell} ${top ? "bg-slate-50 text-slate-900" : ""}`}
+              key={row.key}
+              className={`${cell} ${divider(top)} ${top ? "bg-slate-50 font-semibold text-slate-900" : ""}`}
               style={style}
               title={`${label} · ${stage.label}: ${formatInt(value)} now, ${formatInt(before)} ${compareLabel}`}
             >
-              {value ? formatInt(value) : <span className={top ? "text-slate-400" : "text-slate-300"}>0</span>}
-              <ChangeText value={value - before} light={Boolean(style.color === "#fff")} />
+              <CountChange compact plain={plain} value={value} change={value - before} light={style.color === "#fff"} zeroClass={top ? "text-slate-400" : "text-slate-300"} />
             </td>
           );
         })}
-      </tr>
+      </tr>,
     );
-  };
+  }
 
   return (
     <div className="overflow-x-auto rounded-lg border border-slate-200">
       <table className="w-full border-separate border-spacing-0 text-sm">
         <thead>
-          {showGroups ? (
-            <tr>
-              <th className={`${head} sticky left-0 z-[11] border-r`} />
-              <th className={`${head} border-r`} />
-              {groups.map((group, index) => (
-                <th key={`${group.label}-${index}`} colSpan={group.span} className={`${head} border-r border-slate-200 text-center text-slate-900`}>
-                  {group.label}
-                </th>
-              ))}
-            </tr>
-          ) : null}
           <tr>
-            <th className={`${head} sticky left-0 z-[11] w-[200px] min-w-[200px] border-r !px-3 text-left`}>Person</th>
-            <th className={`${head} min-w-[72px] text-center`}>Total</th>
-            {shown.map((stage) => (
-              <th key={stage.key} className={`${head} min-w-[72px] max-w-[120px] text-center leading-4`} title={stage.label}>
-                {stage.label}
-              </th>
-            ))}
+            <th className={`${head} sticky left-0 z-[11] w-[210px] min-w-[210px] border-r !px-3 text-left`}>Stage</th>
+            {people.map(({ row, label, top }) => {
+              const selected = !top && row.key === selectedKey;
+              return (
+                <th key={row.key} className={`${head} ${divider(top)} min-w-[88px] max-w-[120px] text-center leading-4 ${selected ? "!bg-[#1f5b96] !text-white" : ""}`} title={label}>
+                  {top ? (
+                    label
+                  ) : (
+                    <button type="button" aria-pressed={selected} onClick={() => onSelect(row.key)} className={`w-full ${selected ? "" : "hover:text-slate-900 hover:underline"}`}>
+                      {label}
+                    </button>
+                  )}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody>
-          {line(all, "Everyone", true)}
-          {rows.map((row) => line(row, nameOf(row.key), false))}
+          <tr className="font-semibold">
+            <td className={`${nameCell} !bg-slate-50 !text-slate-900`}>All stages</td>
+            {people.map(({ row, label, top, plain }) => (
+              <td key={row.key} className={`${cell} ${divider(top)} bg-slate-50 text-slate-900`} title={`${label}: ${formatInt(row.totalBefore)} ${compareLabel}`}>
+                <CountChange compact plain={plain} value={row.total} change={row.total - row.totalBefore} />
+              </td>
+            ))}
+          </tr>
+          {lines}
         </tbody>
       </table>
     </div>

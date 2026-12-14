@@ -6,11 +6,11 @@ import { ENROLLMENT_PROGRAMS, type EnrollmentProgram } from "@/lib/enrollment/ty
 import type { EnrollmentItem } from "@/lib/staff-performance/types";
 import { addDays } from "@/lib/staff-performance/dates";
 import { OutcomeChart, WaitingChart } from "./StaffCharts";
+import { DrillTable, enrollmentListColumns, type CellLists } from "./StaffItemLists";
 import {
   Alert,
   COLORS,
   Change,
-  DataTable,
   Empty,
   ChoiceSwitch,
   CompareSwitch,
@@ -38,10 +38,26 @@ const OUTCOME_SERIES = [
   { key: "lost", name: "Terminated", color: COLORS.red },
 ];
 
-type Row = { key: string; label: string; s: EnrollmentSummary };
+type Row = { key: string; label: string; s: EnrollmentSummary; items: EnrollmentItem[] };
+
+const REACHED = { title: "Reached Enrolled", has: (item: EnrollmentItem) => item.outcome === "enrolled" };
+
+/** Bấm số nào thì hiện những enrollment nào. */
+function cellLists(stuckDays: number): CellLists<EnrollmentItem> {
+  return {
+    added: { title: "Enrollments added", has: () => true },
+    enrolled: REACHED,
+    rate: REACHED,
+    working: { title: "Still in progress", has: (item) => item.outcome === "working" },
+    stuck: { title: `Stuck over ${daysText(stuckDays)}`, has: (item) => item.stuck },
+    noAction: { title: `No action over ${daysText(stuckDays)}`, has: (item) => item.noAction },
+    lost: { title: "Terminated", has: (item) => item.outcome === "lost" },
+    days: { title: "Counted in Days to Enrolled", has: (item) => item.secondsToEnrolled !== null && !item.addedAsEnrolled },
+  };
+}
 
 function rowsOf(items: readonly EnrollmentItem[], key: (item: EnrollmentItem) => string, label: (key: string) => string): Row[] {
-  return [...groupBy(items, key)].map(([value, list]) => ({ key: value, label: label(value), s: summarizeEnrollments(list) }));
+  return [...groupBy(items, key)].map(([value, list]) => ({ key: value, label: label(value), s: summarizeEnrollments(list), items: list }));
 }
 
 function outcomeParts(s: EnrollmentSummary) {
@@ -53,33 +69,44 @@ function outcomeParts(s: EnrollmentSummary) {
 }
 
 /** Cột chung cho bảng theo người / chương trình / Agent. */
-function columns(first: string, stuckDays: number, options: { stuck?: boolean } = {}): Column<Row>[] {
+function columns(first: string, stuckDays: number, options: { stuck?: boolean; noAction?: boolean } = {}): Column<Row>[] {
   return [
     { key: "label", label: first, left: true, render: (row) => row.label, sort: (row) => row.label },
-    { key: "added", label: "Enrollments added", render: (row) => formatInt(row.s.added), sort: (row) => row.s.added },
-    { key: "enrolled", label: "Reached Enrolled", render: (row) => formatInt(row.s.enrolled), sort: (row) => row.s.enrolled },
+    { key: "added", label: "Enrollments\nadded", render: (row) => formatInt(row.s.added), sort: (row) => row.s.added },
+    { key: "enrolled", label: "Reached\nEnrolled", render: (row) => formatInt(row.s.enrolled), sort: (row) => row.s.enrolled },
     {
       key: "rate",
-      label: "% reached Enrolled",
+      label: "% reached\nEnrolled",
       render: (row) => <b className="font-semibold text-slate-900">{formatPct(share(row.s.enrolled, row.s.added))}</b>,
       sort: (row) => share(row.s.enrolled, row.s.added),
     },
-    { key: "working", label: "Still in progress", render: (row) => formatInt(row.s.working), sort: (row) => row.s.working },
+    { key: "working", label: "Still in\nprogress", render: (row) => formatInt(row.s.working), sort: (row) => row.s.working },
     ...(options.stuck === false
       ? []
       : [
           {
             key: "stuck",
-            label: `Stuck over ${daysText(stuckDays)}`,
+            label: `Stuck\nover ${daysText(stuckDays)}`,
             hint: `Still in progress and has sat in its current stage for more than ${daysText(stuckDays)}.`,
             render: (row: Row) => <Alert value={row.s.stuck} />,
             sort: (row: Row) => row.s.stuck,
           },
         ]),
+    ...(options.noAction
+      ? [
+          {
+            key: "noAction",
+            label: `No action\nover ${daysText(stuckDays)}`,
+            hint: `Still in progress and nobody has edited it, moved its stage, reassigned it, commented or attached a file for more than ${daysText(stuckDays)}. Automatic system updates do not count as action.`,
+            render: (row: Row) => <Alert value={row.s.noAction} />,
+            sort: (row: Row) => row.s.noAction,
+          },
+        ]
+      : []),
     { key: "lost", label: "Terminated", hint: "Now in a stage that ends without enrolling: Terminated, Cancelled, Denied, Can not contact or ID card unavailable.", render: (row) => formatInt(row.s.lost), sort: (row) => row.s.lost },
     {
       key: "days",
-      label: "Days to Enrolled",
+      label: "Days to\nEnrolled",
       hint: "Middle value of the time from being added to first reaching Enrolled. Enrollments added straight into an Enrolled stage are not counted.",
       render: (row) => formatDays(row.s.medianDaysToEnrolled),
       sort: (row) => row.s.medianDaysToEnrolled,
@@ -114,7 +141,7 @@ export function StaffEnrollmentTab({
   const [moveGrain, setMoveGrain] = useState<Grain>("day");
   const days = useMemo(() => countByPeriod(shown, (item) => item.outcome, grain), [shown, grain]);
   const people = useMemo(() => rowsOf(items, (item) => item.responsible || NOBODY, nameOf), [items, nameOf]);
-  const total = useMemo<Row>(() => ({ key: "all", label: "All enrollments", s: summarizeEnrollments(items) }), [items]);
+  const total = useMemo<Row>(() => ({ key: "all", label: "All enrollments", s: summarizeEnrollments(items), items }), [items]);
   const programs = useMemo(
     () =>
       rowsOf(shown, (item) => item.program, (value) => PROGRAM_LABELS[value as EnrollmentProgram]).sort(
@@ -133,9 +160,10 @@ export function StaffEnrollmentTab({
     [shown, stages, program],
   );
 
-  // Bảng "đang ở stage nào" có bộ lọc service riêng; bộ lọc chương trình ở trên cùng thắng.
-  const [stockProgramChoice, setStockProgram] = useState<EnrollmentProgram | null>(null);
+  // Hai bảng theo stage xem từng service một (mặc định ACA, All là lựa chọn thêm); bộ lọc chương trình ở trên cùng thắng.
+  const [stockProgramChoice, setStockProgram] = useState<EnrollmentProgram | null>("aca");
   const stockProgram = program ?? stockProgramChoice;
+  const noneInService = `No ${stockProgram ? `${PROGRAM_LABELS[stockProgram]} ` : ""}enrollments in this period.`;
   const stockStages = useMemo(
     () => stages.map((stage, index) => ({ key: index, label: stage.label, group: stockProgram ? undefined : PROGRAM_LABELS[stage.program] })),
     [stages, stockProgram],
@@ -163,6 +191,11 @@ export function StaffEnrollmentTab({
     const rows = personStock(list, snapshot.moves.enrollment, snapshot.moves.days, today, addDays(today, -compareDays));
     return { all: rows.find((row) => row.key === "__all__"), rows: rows.filter((row) => row.key !== "__all__") };
   }, [items, stages, snapshot.moves, today, compareDays, stockProgram]);
+
+  const drill = useMemo(
+    () => ({ lists: cellLists(stuckDays), listColumns: enrollmentListColumns(nameOf, snapshot), itemKey: (item: EnrollmentItem) => item.id, unit: ["enrollment", "enrollments"] as [string, string] }),
+    [stuckDays, nameOf, snapshot],
+  );
 
   if (items.length === 0) return <Empty>No enrollments were added in this period.</Empty>;
 
@@ -232,15 +265,15 @@ export function StaffEnrollmentTab({
               <ChoiceSwitch
                 value={stockProgramChoice ?? "all"}
                 onChange={(value) => setStockProgram(value === "all" ? null : (value as EnrollmentProgram))}
-                options={[{ value: "all", label: "All" }, ...ENROLLMENT_PROGRAMS.map((value) => ({ value, label: PROGRAM_LABELS[value] }))]}
+                options={[...ENROLLMENT_PROGRAMS.map((value) => ({ value, label: PROGRAM_LABELS[value] })), { value: "all", label: "All" }]}
               />
             )}
             <GrainSwitch grain={moveGrain} onChange={setMoveGrain} />
           </div>
         }
-        note="Each column is a picture taken at the end of that day, week (its last day, Sunday) or month: how many of these enrollments were in each stage then. A column adds up to every one added by that day. The small number under each count is the change from the column to its right. Darker = a bigger share of the column. Newest on the left; periods where nothing changed are left out."
+        note="Each column is a picture taken at the end of that day, week (its last day, Sunday) or month: how many of these enrollments were in each stage then. A column adds up to every one added by that day. The number in brackets is the change from the column to its right."
       >
-        {stock.length ? <StageStockTable stages={stockStages} columns={stock} grain={moveGrain} today={today} /> : <Empty>No history yet.</Empty>}
+        {stock.length ? <StageStockTable stages={stockStages} columns={stock} grain={moveGrain} today={today} /> : <Empty>{noneInService}</Empty>}
       </Section>
 
       <Section
@@ -251,13 +284,13 @@ export function StaffEnrollmentTab({
               <ChoiceSwitch
                 value={stockProgramChoice ?? "all"}
                 onChange={(value) => setStockProgram(value === "all" ? null : (value as EnrollmentProgram))}
-                options={[{ value: "all", label: "All" }, ...ENROLLMENT_PROGRAMS.map((value) => ({ value, label: PROGRAM_LABELS[value] }))]}
+                options={[...ENROLLMENT_PROGRAMS.map((value) => ({ value, label: PROGRAM_LABELS[value] })), { value: "all", label: "All" }]}
               />
             )}
             <CompareSwitch days={compareDays} onChange={setCompareDays} />
           </div>
         }
-        note={`How many of these enrollments each Responsible Enroll person has in each stage now. The small number is the change compared with the end of ${compareDays === 1 ? "yesterday" : `the day ${compareDays} days ago`}. Every enrollment is counted under the person responsible for it now, even if someone else had it then. Darker = a bigger share of that person's enrollments. Click a name to see only their numbers.`}
+        note={`How many of these enrollments each Responsible Enroll person has in each stage now. The number in brackets is the change compared with the end of ${compareDays === 1 ? "yesterday" : `the day ${compareDays} days ago`}. Every enrollment is counted under the person responsible for it now, even if someone else had it then. Darker = a bigger share of that person's enrollments. Click a name to see only their numbers.`}
       >
         {personRows.all ? (
           <PersonStageTable
@@ -267,34 +300,36 @@ export function StaffEnrollmentTab({
             nameOf={nameOf}
             compareLabel={compareDays === 1 ? "yesterday" : `${compareDays} days ago`}
             selectedKey={staff}
-            onRowClick={(key) => selectStaff(key === staff ? null : key)}
+            onSelect={(key) => selectStaff(key === staff ? null : key)}
           />
         ) : (
-          <Empty>No enrollments yet.</Empty>
+          <Empty>{noneInService}</Empty>
         )}
       </Section>
 
       <Section
         title="By Responsible Enroll person"
-        note="Enrollments from this period by the person responsible for enrolling them. Click a name to see only their numbers; click it again to go back to everyone."
+        note="Enrollments from this period by the person responsible for enrolling them. Click a number to list those enrollments below. Click a name to see only their numbers; click it again to go back to everyone."
       >
-        <DataTable
-          columns={columns("Responsible Enroll", stuckDays)}
+        <DrillTable
+          {...drill}
+          columns={columns("Responsible Enroll", stuckDays, { noAction: true })}
           rows={people}
-          rowKey={(row) => row.key}
           total={total}
           initialSort="enrolled"
           selectedKey={staff}
           onRowClick={(row) => selectStaff(row.key === staff ? null : row.key)}
+          maxHeight="none"
+          fit
         />
       </Section>
 
       <Section title="By program">
-        <DataTable columns={columns("Program", stuckDays)} rows={programs} rowKey={(row) => row.key} initialSort="added" maxHeight={320} />
+        <DrillTable {...drill} columns={columns("Program", stuckDays)} rows={programs} initialSort="added" maxHeight={320} />
       </Section>
 
       <Section title="By Agent" note="Which Agent each new enrollment belongs to, and how far those enrollments have gone.">
-        <DataTable columns={columns("Agent", stuckDays, { stuck: false })} rows={agents} rowKey={(row) => row.key} initialSort="added" maxHeight={420} />
+        <DrillTable {...drill} columns={columns("Agent", stuckDays, { stuck: false })} rows={agents} initialSort="added" maxHeight={420} />
       </Section>
 
       <Section

@@ -229,11 +229,11 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   },
   {
     key: PERMISSIONS.STAFF_DASHBOARD_VIEW,
-    label: "Staff Performance",
+    label: "Task Tracking",
     groupKey: "dashboard",
     groupLabel: "Dashboard",
     description:
-      "View the Staff Performance dashboard: every staff member's Task and Enrollment work, by day, by period and all time.",
+      "View the Task Tracking dashboard: every staff member's Task and Enrollment work, by day, by period and all time.",
     sortOrder: 450,
   },
   {

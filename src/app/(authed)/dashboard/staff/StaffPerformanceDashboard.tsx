@@ -9,17 +9,15 @@ import { DashboardNavigationContent } from "../../_dashboard-shared/DashboardNav
 import { DashboardViewSkeleton } from "../../_dashboard-shared/DashboardViewSkeleton";
 import { StaffDateFilter, StaffPersonFilter, StaffProgramFilter, StaffStuckFilter, StaffViewSwitch } from "./StaffFilters";
 import { StaffEnrollmentTab } from "./StaffEnrollmentTab";
-import { StaffOverallTab } from "./StaffOverallTab";
 import { StaffTaskTab } from "./StaffTaskTab";
 import { NOBODY, type StaffTabProps } from "./staff-ui";
 
 function parseView(value: string | undefined): StaffView {
-  return value === "enrollment" || value === "task" ? value : "overall";
+  return value === "enrollment" ? value : "task";
 }
 
-const NOBODY_LABEL: Record<StaffView, string> = { overall: "Not assigned", task: "Not assigned", enrollment: "No Responsible Enroll person" };
+const NOBODY_LABEL: Record<StaffView, string> = { task: "Not assigned", enrollment: "No Responsible Enroll person" };
 const ITEMS_LABEL: Record<StaffView, { added: string; items: string }> = {
-  overall: { added: "tasks and enrollments added", items: "tasks and enrollments" },
   task: { added: "tasks created", items: "tasks" },
   enrollment: { added: "enrollments added", items: "enrollments" },
 };
@@ -92,7 +90,7 @@ export function StaffPerformanceDashboard({
   const taskPeople = useMemo(() => new Set(currentTasks.flatMap((task) => (task.owners.length ? task.owners : [NOBODY]))), [currentTasks]);
   const enrollmentPeople = useMemo(() => new Set(currentEnrollments.map((item) => item.responsible || NOBODY)), [currentEnrollments]);
   const people = useMemo(() => {
-    const keys = new Set<string>([...(view === "enrollment" ? [] : taskPeople), ...(view === "task" ? [] : enrollmentPeople)]);
+    const keys = new Set<string>(view === "task" ? taskPeople : enrollmentPeople);
     if (staff) keys.add(staff);
     return [...keys].map((email) => ({ email, name: nameOf(email) })).sort((a, b) => (a.email === NOBODY ? 1 : b.email === NOBODY ? -1 : a.name.localeCompare(b.name)));
   }, [view, taskPeople, enrollmentPeople, staff, nameOf]);
@@ -105,11 +103,11 @@ export function StaffPerformanceDashboard({
     setView(next);
     // Giữ người đang chọn khi sang tab khác, trừ khi họ không có gì ở tab đó.
     if (staff && ((next === "task" && !taskPeople.has(staff)) || (next === "enrollment" && !enrollmentPeople.has(staff)))) selectStaff(null);
-    replaceUrlParam("view", next === "overall" ? null : next);
+    replaceUrlParam("view", next === "task" ? null : next);
   };
 
   const tabProps: StaffTabProps = { snapshot, staff, selectStaff, nameOf, previousLabel: previous ? spanLabel(previous.from, previous.to) : null, stuckDays };
-  const current: ReadonlyArray<{ createdDay: string }> = [...(view === "enrollment" ? [] : currentTasks), ...(view === "task" ? [] : currentEnrollments)];
+  const current: ReadonlyArray<{ createdDay: string }> = view === "task" ? currentTasks : currentEnrollments;
   const firstDay = current.reduce<string | null>((min, item) => (!min || item.createdDay < min ? item.createdDay : min), null);
   const shown = range.preset === "all" ? (firstDay ? spanLabel(firstDay, range.to) : "All time") : spanLabel(range.from, range.to);
 
@@ -121,7 +119,7 @@ export function StaffPerformanceDashboard({
             <StaffViewSwitch view={view} onChange={changeView} />
           </div>
           <StaffDateFilter range={range} today={today} />
-          {view !== "task" ? <StaffProgramFilter program={program} /> : null}
+          {view === "enrollment" ? <StaffProgramFilter program={program} /> : null}
           <StaffPersonFilter people={people} selected={staff} onChange={selectStaff} />
           <StaffStuckFilter days={stuckDays} defaultDays={snapshot.thresholdDays} onChange={setStuckDays} />
         </div>
@@ -134,15 +132,7 @@ export function StaffPerformanceDashboard({
             {ITEMS_LABEL[view].added} {range.preset === "all" ? "since the first one" : "in"} <b className="font-semibold text-slate-700">{shown}</b> (Texas time). Every number below
             is about these {ITEMS_LABEL[view].items} only, and shows where they are now.
           </p>
-          {view === "overall" ? (
-            <StaffOverallTab
-              {...tabProps}
-              tasks={currentTasks}
-              previousTasks={previousTasks}
-              enrollments={currentEnrollments}
-              previousEnrollments={previousEnrollments}
-            />
-          ) : view === "task" ? (
+          {view === "task" ? (
             <StaffTaskTab {...tabProps} items={currentTasks} previousItems={previousTasks} />
           ) : (
             <StaffEnrollmentTab {...tabProps} items={currentEnrollments} previousItems={previousEnrollments} />

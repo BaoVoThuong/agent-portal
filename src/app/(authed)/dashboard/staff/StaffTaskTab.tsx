@@ -6,6 +6,7 @@ import type { TaskItem } from "@/lib/staff-performance/types";
 import { addDays } from "@/lib/staff-performance/dates";
 import { TASK_STATUSES } from "@/lib/tasks/types";
 import { OutcomeChart, WaitingChart } from "./StaffCharts";
+import { DrillTable, taskListColumns, type CellLists } from "./StaffItemLists";
 import {
   Alert,
   COLORS,
@@ -40,7 +41,25 @@ const OUTCOME_SERIES = [
 
 const OPEN_ORDER = ["backlog", "todo", "in_progress", "waiting", "billing"] as const;
 
-type Row = { key: string; label: string; s: TaskSummary };
+type Row = { key: string; label: string; s: TaskSummary; items: TaskItem[] };
+
+const DONE = { title: "Done", has: (task: TaskItem) => task.outcome === "done" };
+
+/** Bấm số nào thì hiện những task nào. */
+function cellLists(stuckDays: number): CellLists<TaskItem> {
+  return {
+    added: { title: "New tasks", has: () => true },
+    done: DONE,
+    rate: DONE,
+    days: DONE,
+    ontime: { title: "Done on time", has: (task) => task.outcome === "done" && !task.doneLate },
+    open: { title: "Still open", has: (task) => task.outcome === "open" },
+    overdue: { title: "Overdue now", has: (task) => task.overdue },
+    stuck: { title: `Stuck over ${daysText(stuckDays)}`, has: (task) => task.stuck },
+    noAction: { title: `No action over ${daysText(stuckDays)}`, has: (task) => task.noAction },
+    reopened: { title: "Reopened", has: (task) => task.reopened > 0 },
+  };
+}
 
 function outcomeKey(task: TaskItem): string {
   if (task.outcome === "done") return task.doneLate ? "late" : "ontime";
@@ -56,7 +75,7 @@ function outcomeParts(s: TaskSummary) {
   ];
 }
 
-function columns(first: string, countLabel: string): Column<Row>[] {
+function columns(first: string, countLabel: string, waitingDays: number | null = null): Column<Row>[] {
   return [
     { key: "label", label: first, left: true, render: (row) => row.label, sort: (row) => row.label },
     { key: "added", label: countLabel, render: (row) => formatInt(row.s.added), sort: (row) => row.s.added },
@@ -69,17 +88,35 @@ function columns(first: string, countLabel: string): Column<Row>[] {
     },
     {
       key: "ontime",
-      label: "Done on time",
+      label: "Done\non time",
       hint: "Share of Done tasks that never went past SLA and were finished by their Due Date.",
       render: (row) => formatPct(share(row.s.done - row.s.doneLate, row.s.done)),
       sort: (row) => share(row.s.done - row.s.doneLate, row.s.done),
     },
-    { key: "open", label: "Still open", render: (row) => formatInt(row.s.open), sort: (row) => row.s.open },
-    { key: "overdue", label: "Overdue now", hint: "Still open and past SLA or Due Date.", render: (row) => <Alert value={row.s.overdue} />, sort: (row) => row.s.overdue },
+    { key: "open", label: "Still\nopen", render: (row) => formatInt(row.s.open), sort: (row) => row.s.open },
+    { key: "overdue", label: "Overdue\nnow", hint: "Still open and past SLA or Due Date.", render: (row) => <Alert value={row.s.overdue} />, sort: (row) => row.s.overdue },
+    ...(waitingDays === null
+      ? []
+      : [
+          {
+            key: "stuck",
+            label: `Stuck\nover ${daysText(waitingDays)}`,
+            hint: `Still open and has sat in its current stage for more than ${daysText(waitingDays)}. Backlog never counts.`,
+            render: (row: Row) => <Alert value={row.s.stuck} />,
+            sort: (row: Row) => row.s.stuck,
+          },
+          {
+            key: "noAction",
+            label: `No action\nover ${daysText(waitingDays)}`,
+            hint: `Still open and nobody has edited it, moved its stage, reassigned it, commented or attached a file for more than ${daysText(waitingDays)}. Backlog never counts; automatic system updates do not count as action.`,
+            render: (row: Row) => <Alert value={row.s.noAction} />,
+            sort: (row: Row) => row.s.noAction,
+          },
+        ]),
     { key: "reopened", label: "Reopened", hint: "Tasks that were reopened after being Done.", render: (row) => <Alert value={row.s.reopened} />, sort: (row) => row.s.reopened },
     {
       key: "days",
-      label: "Days to Done",
+      label: "Days to\nDone",
       hint: "Middle value of the time from created to Done.",
       render: (row) => formatDays(row.s.medianDaysToDone),
       sort: (row) => row.s.medianDaysToDone,
@@ -113,10 +150,10 @@ export function StaffTaskTab({
   const [grain, setGrain] = useState<Grain>("week");
   const [moveGrain, setMoveGrain] = useState<Grain>("day");
   const days = useMemo(() => countByPeriod(shown, outcomeKey, grain), [shown, grain]);
-  const people = useMemo(() => [...groupBy(items, ownersOf)].map(([key, list]) => ({ key, label: nameOf(key), s: summarizeTasks(list) })), [items, ownersOf, nameOf]);
-  const total = useMemo<Row>(() => ({ key: "all", label: "All tasks", s: summarizeTasks(items) }), [items]);
+  const people = useMemo(() => [...groupBy(items, ownersOf)].map(([key, list]) => ({ key, label: nameOf(key), s: summarizeTasks(list), items: list })), [items, ownersOf, nameOf]);
+  const total = useMemo<Row>(() => ({ key: "all", label: "All tasks", s: summarizeTasks(items), items }), [items]);
   const byCategory = useMemo(
-    () => [...groupBy(shown, (task) => task.categoryId ?? "")].map(([key, list]) => ({ key, label: categoryName(key || null), s: summarizeTasks(list) })),
+    () => [...groupBy(shown, (task) => task.categoryId ?? "")].map(([key, list]) => ({ key, label: categoryName(key || null), s: summarizeTasks(list), items: list })),
     [shown, categoryName],
   );
   const waiting = useMemo(
@@ -142,6 +179,11 @@ export function StaffTaskTab({
     const rows = personStock(list, snapshot.moves.task, snapshot.moves.days, today, addDays(today, -compareDays));
     return { all: rows.find((row) => row.key === "__all__"), rows: rows.filter((row) => row.key !== "__all__") };
   }, [items, snapshot.moves, today, compareDays, ownersOf]);
+
+  const drill = useMemo(
+    () => ({ lists: cellLists(stuckDays), listColumns: taskListColumns(nameOf, categoryName, nowEpoch), itemKey: (task: TaskItem) => task.id, unit: ["task", "tasks"] as [string, string] }),
+    [stuckDays, nameOf, categoryName, nowEpoch],
+  );
 
   if (items.length === 0) return <Empty>No tasks were created in this period.</Empty>;
 
@@ -212,7 +254,7 @@ export function StaffTaskTab({
       <Section
         title="Tasks in each stage over time"
         toolbar={<GrainSwitch grain={moveGrain} onChange={setMoveGrain} />}
-        note="Each column is a picture taken at the end of that day, week (its last day, Sunday) or month: how many of these tasks were in each stage then. A column adds up to every one created by that day. The small number under each count is the change from the column to its right. Darker = a bigger share of the column. Newest on the left; periods where nothing changed are left out."
+        note="Each column is a picture taken at the end of that day, week (its last day, Sunday) or month: how many of these tasks were in each stage then. A column adds up to every one created by that day. The number in brackets is the change from the column to its right."
       >
         {stock.length ? <StageStockTable stages={stockStages} columns={stock} grain={moveGrain} today={today} /> : <Empty>No history yet.</Empty>}
       </Section>
@@ -220,7 +262,7 @@ export function StaffTaskTab({
       <Section
         title="Each person's tasks by stage"
         toolbar={<CompareSwitch days={compareDays} onChange={setCompareDays} />}
-        note={`How many of these tasks each person has in each stage now. The small number is the change compared with the end of ${compareDays === 1 ? "yesterday" : `the day ${compareDays} days ago`}. Every task is counted under who holds it now (or who was assigned when it was Done), even if someone else had it then. A task shared by two people counts for each; Everyone counts it once. Darker = a bigger share of that person's tasks. Click a name to see only their numbers.`}
+        note={`How many of these tasks each person has in each stage now. The number in brackets is the change compared with the end of ${compareDays === 1 ? "yesterday" : `the day ${compareDays} days ago`}. Every task is counted under who holds it now (or who was assigned when it was Done), even if someone else had it then. A task shared by two people counts for each; Everyone counts it once. Darker = a bigger share of that person's tasks. Click a name to see only their numbers.`}
       >
         {personRows.all ? (
           <PersonStageTable
@@ -230,7 +272,7 @@ export function StaffTaskTab({
             nameOf={nameOf}
             compareLabel={compareDays === 1 ? "yesterday" : `${compareDays} days ago`}
             selectedKey={staff}
-            onRowClick={(key) => selectStaff(key === staff ? null : key)}
+            onSelect={(key) => selectStaff(key === staff ? null : key)}
           />
         ) : (
           <Empty>No tasks yet.</Empty>
@@ -239,21 +281,23 @@ export function StaffTaskTab({
 
       <Section
         title="By person"
-        note="Tasks from this period by the person who worked them (who was assigned when it was Done, or who holds it now). A task shared by two people counts for each; the top row counts every task once. Click a name to see only their numbers."
+        note="Tasks from this period by the person who worked them (who was assigned when it was Done, or who holds it now). A task shared by two people counts for each; the top row counts every task once. Click a number to list those tasks below. Click a name to see only their numbers."
       >
-        <DataTable
-          columns={columns("Person", "Tasks")}
+        <DrillTable
+          {...drill}
+          columns={columns("Person", "Tasks", stuckDays)}
           rows={people}
-          rowKey={(row) => row.key}
           total={total}
           initialSort="done"
           selectedKey={staff}
           onRowClick={(row) => selectStaff(row.key === staff ? null : row.key)}
+          maxHeight="none"
+          fit
         />
       </Section>
 
       <Section title="By category">
-        <DataTable columns={columns("Category", "New tasks")} rows={byCategory} rowKey={(row) => row.key} initialSort="added" maxHeight={420} />
+        <DrillTable {...drill} columns={columns("Category", "New tasks")} rows={byCategory} initialSort="added" maxHeight={420} />
       </Section>
 
       <Section

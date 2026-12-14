@@ -13,6 +13,12 @@ Ba thư mục, ba vai trò khác nhau:
 
 ---
 
+## 2026-12-14 — Đổi nhãn quyền "Staff Performance" thành "Task Tracking"
+
+- Đã chạy `rollouts/2026-12-14-task-tracking-label.sql` trên Portal production bằng Supabase CLI (Bảo duyệt, ~11:18 UTC).
+  - Sửa `label` + `description` của một dòng `permissions` (`staff_dashboard.view`). Không đổi key hay phân quyền. Kiểm: dòng đó đã hiện `Task Tracking`.
+- Chạy lại được.
+
 ## 2026-12-13 — Staff Performance: một mẫu chung (rollout lần 3)
 
 - Đã chạy `rollouts/2026-12-12-staff-performance-cohort.sql` trên Portal production bằng Supabase CLI (Bảo duyệt, ~17:10 UTC 13/12), kèm `notify pgrst, 'reload schema'` trong file.

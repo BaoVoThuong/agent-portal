@@ -91,7 +91,7 @@ const menuData: MenuItem[] = [
       },
       {
         href: "/dashboard/staff",
-        label: "Staff Performance",
+        label: "Task Tracking",
         anyPermission: [PERMISSIONS.STAFF_DASHBOARD_VIEW],
       },
     ],

@@ -29,7 +29,7 @@ export function parseEnrollments(
 ): EnrollmentItem[] {
   const stageById = new Map(stages.map((stage) => [stage.id, stage]));
   return tuples.map((tuple) => {
-    const [id, program, createdEpoch, stageId, responsible, agent, createdBy, reachedEpoch, enteredEpoch] = tuple;
+    const [id, program, createdEpoch, stageId, responsible, agent, createdBy, reachedEpoch, enteredEpoch, lastWorkEpoch] = tuple;
     const stage = stageId ? stageById.get(stageId) : undefined;
     const lost = Boolean(stage?.lost);
     const reached = reachedEpoch !== null || Boolean(stage?.reached || stage?.completed);
@@ -37,6 +37,7 @@ export function parseEnrollments(
     // Không có dòng lịch sử (thêm thẳng vào stage Enrolled) thì coi như tới lúc thêm.
     const secondsToEnrolled = reached ? Math.max(0, (reachedEpoch ?? createdEpoch) - createdEpoch) : null;
     const secondsInStage = Math.max(0, nowEpoch - enteredEpoch);
+    const secondsSinceAction = Math.max(0, nowEpoch - lastWorkEpoch);
     return {
       id,
       program: program as EnrollmentProgram,
@@ -51,14 +52,16 @@ export function parseEnrollments(
       secondsToEnrolled,
       addedAsEnrolled: secondsToEnrolled !== null && secondsToEnrolled < ADDED_AS_ENROLLED_SECONDS,
       stuck: outcome === "working" && secondsInStage > stuckSeconds,
+      noAction: outcome === "working" && secondsSinceAction > stuckSeconds,
       secondsInStage,
+      secondsSinceAction,
     };
   });
 }
 
 export function parseTasks(tuples: readonly TaskTuple[], stuckSeconds: number, nowEpoch: number, today: string): TaskItem[] {
   return tuples.map((tuple) => {
-    const [id, number, title, categoryId, priority, status, createdEpoch, closedEpoch, reporter, owners, wentOverdue, dueDate, , , reopened, sinceEpoch, slaOverdueNow] = tuple;
+    const [id, number, title, categoryId, priority, status, createdEpoch, closedEpoch, reporter, owners, wentOverdue, dueDate, , , reopened, sinceEpoch, slaOverdueNow, lastActionEpoch] = tuple;
     const outcome = status === "done" ? "done" : status === "cancel" ? "cancel" : "open";
     const closedDay = closedEpoch === null ? null : dayOfEpoch(closedEpoch);
     const secondsInStage = Math.max(0, nowEpoch - sinceEpoch);
@@ -78,8 +81,10 @@ export function parseTasks(tuples: readonly TaskTuple[], stuckSeconds: number, n
       doneLate: outcome === "done" && (wentOverdue || (dueDate !== null && closedDay !== null && closedDay > dueDate)),
       overdue: outcome === "open" && OPEN_STATUSES.has(status) && (slaOverdueNow || (dueDate !== null && dueDate < today)),
       stuck: outcome === "open" && status !== "backlog" && secondsInStage > stuckSeconds,
+      noAction: outcome === "open" && status !== "backlog" && nowEpoch - (lastActionEpoch ?? sinceEpoch) > stuckSeconds,
       reopened,
       secondsInStage,
+      secondsSinceAction: lastActionEpoch === null ? null : Math.max(0, nowEpoch - lastActionEpoch),
     };
   });
 }
@@ -105,6 +110,8 @@ export type EnrollmentSummary = {
   lost: number;
   working: number;
   stuck: number;
+  /** Đang làm mà quá số ngày đang chọn không ai động vào. */
+  noAction: number;
   /** Ngày (trung vị) từ lúc thêm tới Enrolled, không tính enrollment thêm thẳng vào Enrolled. */
   medianDaysToEnrolled: number | null;
   addedAsEnrolled: number;
@@ -112,13 +119,14 @@ export type EnrollmentSummary = {
 
 export function summarizeEnrollments(items: readonly EnrollmentItem[]): EnrollmentSummary {
   const toEnrolled: number[] = [];
-  const summary: EnrollmentSummary = { added: items.length, enrolled: 0, completed: 0, lost: 0, working: 0, stuck: 0, medianDaysToEnrolled: null, addedAsEnrolled: 0 };
+  const summary: EnrollmentSummary = { added: items.length, enrolled: 0, completed: 0, lost: 0, working: 0, stuck: 0, noAction: 0, medianDaysToEnrolled: null, addedAsEnrolled: 0 };
   for (const item of items) {
     if (item.outcome === "enrolled") summary.enrolled += 1;
     else if (item.outcome === "lost") summary.lost += 1;
     else summary.working += 1;
     if (item.completed) summary.completed += 1;
     if (item.stuck) summary.stuck += 1;
+    if (item.noAction) summary.noAction += 1;
     if (item.addedAsEnrolled) summary.addedAsEnrolled += 1;
     else if (item.secondsToEnrolled !== null) toEnrolled.push(item.secondsToEnrolled / 86_400);
   }
@@ -161,6 +169,8 @@ export type TaskSummary = {
   open: number;
   overdue: number;
   stuck: number;
+  /** Đang mở mà quá số ngày đang chọn không ai động vào. */
+  noAction: number;
   cancelled: number;
   backlog: number;
   reopened: number;
@@ -170,7 +180,7 @@ export type TaskSummary = {
 
 export function summarizeTasks(items: readonly TaskItem[]): TaskSummary {
   const toDone: number[] = [];
-  const summary: TaskSummary = { added: items.length, done: 0, doneLate: 0, open: 0, overdue: 0, stuck: 0, cancelled: 0, backlog: 0, reopened: 0, medianDaysToDone: null };
+  const summary: TaskSummary = { added: items.length, done: 0, doneLate: 0, open: 0, overdue: 0, stuck: 0, noAction: 0, cancelled: 0, backlog: 0, reopened: 0, medianDaysToDone: null };
   for (const item of items) {
     if (item.outcome === "done") {
       summary.done += 1;
@@ -181,27 +191,13 @@ export function summarizeTasks(items: readonly TaskItem[]): TaskSummary {
       summary.open += 1;
       if (item.overdue) summary.overdue += 1;
       if (item.stuck) summary.stuck += 1;
+      if (item.noAction) summary.noAction += 1;
       if (item.status === "backlog") summary.backlog += 1;
     }
     if (item.reopened > 0) summary.reopened += 1;
   }
   summary.medianDaysToDone = median(toDone);
   return summary;
-}
-
-// ---------- Tab Overall: Task / Enrollment cạnh nhau ----------
-
-export type OverallRow = { key: string; task: TaskSummary; enrollment: EnrollmentSummary };
-
-/** Mỗi người một dòng, gộp task họ làm và enrollment họ phụ trách. Task nhiều người tính cho mỗi người. */
-export function overallByPerson(tasks: readonly TaskItem[], enrollments: readonly EnrollmentItem[], nobody: string): OverallRow[] {
-  const taskGroups = groupBy(tasks, (task) => (task.owners.length ? task.owners : nobody));
-  const enrollmentGroups = groupBy(enrollments, (item) => item.responsible || nobody);
-  return [...new Set([...taskGroups.keys(), ...enrollmentGroups.keys()])].map((key) => ({
-    key,
-    task: summarizeTasks(taskGroups.get(key) ?? []),
-    enrollment: summarizeEnrollments(enrollmentGroups.get(key) ?? []),
-  }));
 }
 
 // ---------- Biểu đồ theo ngày / tuần / tháng ----------

@@ -9,7 +9,7 @@ import type { EnrollmentProgram } from "@/lib/enrollment/types";
 import type { TaskPriority, TaskStatus } from "@/lib/tasks/types";
 
 /** Hai tab của trang; mặc định Task. */
-export type StaffView = "overall" | "task" | "enrollment";
+export type StaffView = "task" | "enrollment";
 
 export const STAFF_DATE_PRESETS = ["today", "yesterday", "last7", "last30", "thisMonth", "lastMonth", "all", "custom"] as const;
 export type StaffDatePreset = (typeof STAFF_DATE_PRESETS)[number];
@@ -59,6 +59,8 @@ export type EnrollmentTuple = [
 // staff_perf_tasks: [id, number, title, category_id, priority, status, created epoch,
 //   closed epoch, reporter, owners, went overdue (SLA), due_date, work seconds, path,
 //   times reopened, current stage since epoch, SLA overdue now]
+// Phần tử cuối (lần action gần nhất, epoch) do data.ts ghép từ tasks.last_activity_at;
+// null = không có.
 export type TaskTuple = [
   string,
   number | null,
@@ -77,6 +79,7 @@ export type TaskTuple = [
   number,
   number,
   boolean,
+  number | null,
 ];
 
 /**
@@ -109,6 +112,11 @@ export type StaffSnapshot = {
   thresholdDays: number;
   stages: StaffStage[];
   categories: StaffCategory[];
+  /**
+   * Enrollment trong khoảng đang xem → [số thứ tự, tên khách]. Chỉ có hồ sơ mà người
+   * đang mở trang được xem ở module Enrollment (enrollment/scope.ts).
+   */
+  clients: Record<string, [number | null, string]>;
   /** email (chữ thường) → tên tài khoản. */
   names: Record<string, string>;
 };
@@ -136,7 +144,11 @@ export type EnrollmentItem = {
   addedAsEnrolled: boolean;
   /** Đang làm và nằm ở stage hiện tại quá số ngày đang chọn. */
   stuck: boolean;
+  /** Đang làm và quá số ngày đang chọn không ai động vào (sửa, đổi stage, đổi người, comment, đính kèm). */
+  noAction: boolean;
   secondsInStage: number;
+  /** Từ lần action gần nhất tới lúc lấy số. */
+  secondsSinceAction: number;
 };
 
 export type TaskOutcome = "done" | "open" | "cancel";
@@ -161,6 +173,10 @@ export type TaskItem = {
   overdue: boolean;
   /** Đang mở (không tính Backlog) và nằm ở trạng thái hiện tại quá số ngày đang chọn. */
   stuck: boolean;
+  /** Đang mở (không tính Backlog) và quá số ngày đang chọn không ai động vào. */
+  noAction: boolean;
   reopened: number;
   secondsInStage: number;
+  /** Từ lần action gần nhất tới lúc lấy số; null = không có. */
+  secondsSinceAction: number | null;
 };

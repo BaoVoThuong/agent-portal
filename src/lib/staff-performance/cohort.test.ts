@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { countByPeriod, overallByPerson, periodEnd, periodStart, stageStock, personStock, enrollmentInsights, parseEnrollments, parseTasks, summarizeEnrollments, summarizeTasks, taskInsights, workingByStage } from "./cohort";
-import type { EnrollmentTuple, StaffStage, TaskItem, TaskTuple } from "./types";
+import { countByPeriod, periodEnd, periodStart, stageStock, personStock, enrollmentInsights, parseEnrollments, parseTasks, summarizeEnrollments, summarizeTasks, taskInsights, workingByStage } from "./cohort";
+import type { EnrollmentTuple, StaffStage, TaskTuple } from "./types";
 
 const DAY = 86_400;
 // 2026-12-10 12:00 Texas (18:00 UTC)
@@ -18,9 +18,9 @@ const STAGES = [
   stage("terminated", { lost: true, open: false }),
 ];
 
-function record(id: string, stageId: string, extra: { reached?: number | null; entered?: number; responsible?: string | null; agent?: string; created?: number } = {}): EnrollmentTuple {
+function record(id: string, stageId: string, extra: { reached?: number | null; entered?: number; responsible?: string | null; agent?: string; created?: number; lastWork?: number } = {}): EnrollmentTuple {
   const created = extra.created ?? T0;
-  return [id, "aca", created, stageId, extra.responsible === undefined ? "cs@x.com" : extra.responsible, extra.agent ?? "agent@x.com", "agent@x.com", extra.reached ?? null, extra.entered ?? created, created, 0, 0, null, null];
+  return [id, "aca", created, stageId, extra.responsible === undefined ? "cs@x.com" : extra.responsible, extra.agent ?? "agent@x.com", "agent@x.com", extra.reached ?? null, extra.entered ?? created, extra.lastWork ?? extra.entered ?? created, 0, 0, null, null];
 }
 
 describe("parseEnrollments", () => {
@@ -54,6 +54,21 @@ describe("parseEnrollments", () => {
     expect(summary.medianDaysToEnrolled).toBe(1.5);
   });
 
+  it("separates stuck in a stage from nobody touching it", () => {
+    const touched = parseEnrollments(
+      [
+        record("a", "quote", { entered: T0 }), // not touched for 3 days
+        record("b", "quote", { entered: T0, lastWork: NOW - 60 }), // same stage for 3 days, commented a minute ago
+        record("c", "enrolled", { reached: T0 }), // not in progress any more
+      ],
+      STAGES,
+      DAY,
+      NOW,
+    );
+    expect(touched.map((item) => [item.stuck, item.noAction])).toEqual([[true, true], [true, false], [false, false]]);
+    expect(summarizeEnrollments(touched)).toMatchObject({ stuck: 2, noAction: 1 });
+  });
+
   it("lists in-progress enrollments by stage in process order", () => {
     expect(workingByStage(items, STAGES)).toEqual([{ stage: STAGES[0], n: 2, stuck: 1 }]);
   });
@@ -65,9 +80,9 @@ describe("parseEnrollments", () => {
   });
 });
 
-function task(id: string, status: string, extra: Partial<{ closed: number | null; overdue: boolean; due: string | null; owners: string[]; since: number; slaNow: boolean; reopened: number; created: number }> = {}): TaskTuple {
+function task(id: string, status: string, extra: Partial<{ closed: number | null; overdue: boolean; due: string | null; owners: string[]; since: number; slaNow: boolean; reopened: number; created: number; lastAction: number | null }> = {}): TaskTuple {
   const created = extra.created ?? T0;
-  return [id, 1, "Task", "cat", "high", status, created, extra.closed ?? null, "boss@x.com", extra.owners ?? ["cs@x.com"], extra.overdue ?? false, extra.due ?? null, 0, "direct", extra.reopened ?? 0, extra.since ?? created, extra.slaNow ?? false];
+  return [id, 1, "Task", "cat", "high", status, created, extra.closed ?? null, "boss@x.com", extra.owners ?? ["cs@x.com"], extra.overdue ?? false, extra.due ?? null, 0, "direct", extra.reopened ?? 0, extra.since ?? created, extra.slaNow ?? false, extra.lastAction ?? null];
 }
 
 describe("parseTasks", () => {
@@ -91,6 +106,22 @@ describe("parseTasks", () => {
     expect(items.map((item) => item.doneLate)).toEqual([false, true, true, false, false, false, false]);
     expect(items.map((item) => item.overdue)).toEqual([false, false, false, true, true, false, false]);
     expect(items.map((item) => item.stuck)).toEqual([false, false, false, true, false, false, false]);
+  });
+
+  it("counts open tasks nobody touched, apart from Backlog and closed ones", () => {
+    const touched = parseTasks(
+      [
+        task("a", "waiting", { since: T0, lastAction: T0 }), // not touched for 3 days
+        task("b", "waiting", { since: T0, lastAction: NOW - 60 }), // same stage for 3 days, commented a minute ago
+        task("c", "backlog", { lastAction: T0 }),
+        task("d", "done", { closed: T0 }),
+      ],
+      DAY,
+      NOW,
+      "2026-12-13",
+    );
+    expect(touched.map((item) => [item.stuck, item.noAction])).toEqual([[true, true], [true, false], [false, false], [false, false]]);
+    expect(summarizeTasks(touched)).toMatchObject({ stuck: 2, noAction: 1 });
   });
 
   it("adds up: done + open + cancelled = created", () => {
@@ -181,19 +212,5 @@ describe("personStock", () => {
   it("leaves out items not added yet on the compare day", () => {
     const rows = personStock(items, packed, days, "2026-12-12", "2026-12-09");
     expect(rows.every((row) => row.totalBefore === 0)).toBe(true);
-  });
-});
-
-describe("overallByPerson", () => {
-  const task = (id: string, owners: string[], outcome: "done" | "open") =>
-    ({ id, owners, outcome, status: outcome === "done" ? "done" : "todo", doneLate: false, overdue: false, stuck: false, reopened: 0, createdEpoch: T0, closedEpoch: outcome === "done" ? T0 + DAY : null }) as unknown as TaskItem;
-  const enrollments = parseEnrollments([record("a", "quote"), record("b", "enrolled", { reached: T0 + DAY }), record("c", "quote", { responsible: null })], STAGES, DAY, NOW);
-
-  it("puts tasks and enrollments of the same person on one row", () => {
-    const rows = new Map(overallByPerson([task("1", ["cs@x.com", "bob@x.com"], "done"), task("2", ["cs@x.com"], "open"), task("3", [], "open")], enrollments, "none").map((row) => [row.key, row]));
-    expect([...rows.keys()].sort()).toEqual(["bob@x.com", "cs@x.com", "none"]);
-    expect(rows.get("cs@x.com")).toMatchObject({ task: { added: 2, done: 1, open: 1 }, enrollment: { added: 2, enrolled: 1, working: 1 } });
-    expect(rows.get("bob@x.com")).toMatchObject({ task: { added: 1 }, enrollment: { added: 0 } });
-    expect(rows.get("none")).toMatchObject({ task: { added: 1 }, enrollment: { added: 1 } });
   });
 });

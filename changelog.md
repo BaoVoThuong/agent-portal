@@ -15,6 +15,26 @@ Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay tro
 - Tab đang lưu thì không tải danh sách nữa (trước đây tải rồi bỏ kết quả), chạy lại khi lưu xong.
 - Task board không đổi.
 
+## 2026-12-14 — Task Tracking: bấm con số trong bảng để xem danh sách
+
+- Bảng theo người, theo category / chương trình / Agent: bấm một con số thì hiện ngay dưới bảng đúng những task / enrollment làm ra số đó, có link mở ở tab mới. Số % và số ngày mở danh sách nằm sau phép tính đó.
+- Tên khách và link của enrollment lọc theo quyền xem Enrollment của người đang mở trang (`enrollment/scope.ts`). Hồ sơ ngoài quyền vẫn được đếm nhưng ghi "Not shared with you", không có link.
+
+## 2026-12-14 — Task Tracking: bỏ tab Overall, tab Task có cột Stuck và "No action over N days"
+
+- Bỏ tab **Overall**. Trang mở mặc định tab **Task**; link cũ không có `view` cũng mở Task.
+- Bảng By person của tab Task thêm hai cột. Stuck: task còn mở nằm yên một stage quá N ngày. No action: task còn mở mà quá N ngày không ai sửa, đổi stage, đổi người, comment hay đính kèm file, lấy từ `tasks.last_activity_at` (cron nhắc việc không tính). Cả hai không tính Backlog, N theo bộ lọc Stuck.
+
+## 2026-12-14 — Task Tracking: cột "No action over N days" ở bảng By Responsible Enroll person
+
+- Đếm enrollment còn Still in progress mà quá N ngày không ai động vào: không sửa, không đổi stage, không đổi người phụ trách, không comment, không đính kèm file. Lấy từ `enrollment_records.last_work_activity_at` (việc hệ thống tự chạy không tính), không cần chạy SQL.
+- N dùng chung với bộ lọc Stuck. Khác cột Stuck: Stuck là nằm yên một stage quá N ngày, kể cả khi vẫn có người comment hay sửa.
+
+## 2026-12-14 — Dashboard "Staff Performance" đổi tên thành "Task Tracking"
+
+- Chỉ đổi tên hiển thị ở menu, tiêu đề trang và Role Manager. Đường dẫn `/dashboard/staff`, quyền `staff_dashboard.view` và ai đang có quyền đều giữ nguyên.
+- Role Manager đọc nhãn từ bảng `permissions` → rollout `2026-12-14-task-tracking-label.sql`.
+
 ## 2026-12-14 — Staff Performance: tab Overall
 
 - Thêm tab **Overall**, đứng đầu và mở mặc định (Task giờ là `?view=task`). 6 thẻ, mỗi thẻ hai số **Task / Enrollment**: New, Finished (Done / Reached Enrolled), Not finished yet, Stuck quá N ngày, Ended without finishing (Cancelled / Terminated), Usual time to finish (trung vị). Dưới là bảng từng người cùng kiểu "15 / 26".
@@ -23,7 +43,7 @@ Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay tro
 
 ## 2026-12-14 — Staff Performance: bảng từng người theo stage, so với N ngày trước
 
-- Hai tab có thêm bảng **"Each person's enrollments / tasks by stage"**: hàng = người, cột = stage, ô = số đang ở stage đó bây giờ, số nhỏ +/− = thay đổi so với lúc cuối ngày của **1 / 3 / 7 / 30 ngày trước** (mặc định 1 ngày). Tab Enrollment dùng chung nút lọc service với bảng stage theo thời gian.
+- Hai tab có thêm bảng **"Each person's enrollments / tasks by stage"**: hàng = stage, cột = người (bấm tên ở đầu cột để lọc), ô = số người đó đang có ở stage đó bây giờ, số trong ngoặc +/− = thay đổi so với lúc cuối ngày của **1 / 3 / 7 / 30 ngày trước** (mặc định 1 ngày). Tab Enrollment dùng chung nút lọc service với bảng stage theo thời gian: xem từng service một, **mặc định ACA**, All là lựa chọn cuối.
 - Tính theo người phụ trách **hiện tại**, kể cả cho mốc so sánh (không có lịch sử đổi người ở đây). Task nhiều người thì tính cho mỗi người; dòng Everyone tính mỗi task một lần.
 - Hàm `personStock` trong `lib/staff-performance/cohort.ts`, dùng lại lịch sử stage đã tải; không thêm truy vấn hay SQL.
 
@@ -34,7 +54,7 @@ Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay tro
 - **Một mẫu chung:** chọn khoảng ngày nào thì chỉ tính task / enrollment **được thêm trong khoảng đó**, mọi số là "trong N cái này, giờ đang ở đâu" và luôn cộng lại khớp (Reached Enrolled + Still in progress + Terminated = Enrollments added; Done + Still open + Cancelled = New tasks).
 - Dùng chữ "enrollment", không dùng "record". **Terminated** = đang ở stage kết thúc mà không enroll (Terminated, Cancelled, Denied, Can not contact, ID card unavailable). **Reached Enrolled** = từng tới Enrolled, theo luật của Enrollment Overview (`aca-overview-enrolled.ts`, phân loại ở `lib/staff-performance/stages.ts`). **Still in progress** = chưa tới Enrolled và chưa Terminated (đã Enrolled đang chờ ID card / PCP không tính).
 - **Kẹt (Stuck) = nằm ở một stage quá N ngày.** N mặc định = mức đang đặt ở Enrollment Overview (3 ngày), đổi ở bộ lọc Stuck (1 / 3 / 7 / 10 / 14 / 30 ngày, giữ trên URL `?stuck=`). Task trong Backlog không bao giờ tính kẹt.
-- Mỗi tab: khung nhận xét tự động (so với khoảng liền trước cùng số ngày), 4 thẻ số, biểu đồ thêm mới theo **Day / Week / Month** (mặc định Week; tuần thứ Hai → Chủ nhật, ghi theo ngày cuối tuần; kỳ bằng 0 bị bỏ) tô theo kết quả hiện tại, **bảng "đang ở stage nào" theo thời gian** (hàng = stage, mỗi cột chụp lúc cuối ngày / tuần / tháng, mới nhất bên trái; cả cột = 100% số đã thêm tới lúc đó; số nhỏ +/− = thay đổi so với lần chụp trước; tab Enrollment có lọc service riêng), bảng theo người (bấm tên để lọc), theo chương trình + Agent (Enrollment) hoặc theo danh mục (Task), biểu đồ "đang chờ ở stage nào" (kẹt tô đỏ), danh sách task quá hạn.
+- Mỗi tab: khung nhận xét tự động (so với khoảng liền trước cùng số ngày), 4 thẻ số, biểu đồ thêm mới theo **Day / Week / Month** (mặc định Week; tuần thứ Hai → Chủ nhật, ghi theo ngày cuối tuần; kỳ bằng 0 bị bỏ) tô theo kết quả hiện tại, **bảng "đang ở stage nào" theo thời gian** (hàng = stage, mỗi cột chụp lúc cuối ngày / tuần / tháng, mới nhất bên trái; cả cột = 100% số đã thêm tới lúc đó; số trong ngoặc +/− = thay đổi so với lần chụp trước; tab Enrollment có lọc service riêng), bảng theo người (bấm tên để lọc), theo chương trình + Agent (Enrollment) hoặc theo danh mục (Task), biểu đồ "đang chờ ở stage nào" (kẹt tô đỏ), danh sách task quá hạn.
 - Ghi công: task tính cho người được giao lúc Done (`task_assignment_cycles`, thiếu thì `assignee_email`) hoặc đang giữ; task 2 người tính cho cả hai, dòng tổng tính 1. Enrollment tính cho Responsible Enroll.
 - Hàm SQL (chỉ service_role gọi): `staff_perf_task_owners`, `staff_perf_records`, `staff_perf_tasks`, `staff_perf_stage_moves` (trang dùng), `staff_perf_thresholds` (còn trên prod, trang không dùng). Ba rollout `supabase/rollouts/2026-12-12-staff-performance*.sql` đã chạy production theo thứ tự (bản đầu → -overview → -cohort; hai bản đầu tạo các hàm theo-hoạt-động mà -cohort đã xoá).
 
