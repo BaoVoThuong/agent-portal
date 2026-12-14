@@ -6,6 +6,18 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-14 — Staff Performance: tab Overall
+
+- Thêm tab **Overall**, đứng đầu và mở mặc định (Task giờ là `?view=task`). 6 thẻ, mỗi thẻ hai số **Task / Enrollment**: New, Finished (Done / Reached Enrolled), Not finished yet, Stuck quá N ngày, Ended without finishing (Cancelled / Terminated), Usual time to finish (trung vị). Dưới là bảng từng người cùng kiểu "15 / 26".
+- Cách đếm y hệt hai tab kia (`summarizeTasks`, `summarizeEnrollments`); gộp theo người bằng `overallByPerson` trong `lib/staff-performance/cohort.ts`. Bộ lọc chương trình chỉ tác động số Enrollment.
+- Đổi tab thì **giữ người đang chọn**, chỉ bỏ chọn khi người đó không có gì ở tab mới (trước đây luôn bỏ chọn).
+
+## 2026-12-14 — Staff Performance: bảng từng người theo stage, so với N ngày trước
+
+- Hai tab có thêm bảng **"Each person's enrollments / tasks by stage"**: hàng = người, cột = stage, ô = số đang ở stage đó bây giờ, số nhỏ +/− = thay đổi so với lúc cuối ngày của **1 / 3 / 7 / 30 ngày trước** (mặc định 1 ngày). Tab Enrollment dùng chung nút lọc service với bảng stage theo thời gian.
+- Tính theo người phụ trách **hiện tại**, kể cả cho mốc so sánh (không có lịch sử đổi người ở đây). Task nhiều người thì tính cho mỗi người; dòng Everyone tính mỗi task một lần.
+- Hàm `personStock` trong `lib/staff-performance/cohort.ts`, dùng lại lịch sử stage đã tải; không thêm truy vấn hay SQL.
+
 ## 2026-12-13 — Dashboard Staff Performance (/dashboard/staff)
 
 - Quyền mới `staff_dashboard.view` ("Staff Performance", nhóm Dashboard, nằm ở mục "Other" của Role Manager). Ai được tick thì thấy **Dashboard → Staff Performance**; Admin có sẵn.

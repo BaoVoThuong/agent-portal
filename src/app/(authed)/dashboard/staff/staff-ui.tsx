@@ -4,7 +4,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { TaskStatus } from "@/lib/tasks/types";
 import type { EnrollmentProgram } from "@/lib/enrollment/types";
-import { periodEnd, type Grain, type Insight, type StockColumn } from "@/lib/staff-performance/cohort";
+import { periodEnd, type Grain, type Insight, type PersonStock, type StockColumn } from "@/lib/staff-performance/cohort";
 import type { StaffSnapshot } from "@/lib/staff-performance/types";
 import { formatDay, formatWeekday } from "@/lib/staff-performance/dates";
 import { CARD_CLASS } from "../../_dashboard-shared/PcOverviewScoreCards";
@@ -65,8 +65,9 @@ export function formatInt(value: number | null | undefined): string {
   return value === null || value === undefined ? "–" : intFormatter.format(Math.round(value));
 }
 
-/** 0.873 → "87%"; null → "–". */
+/** 0.873 → "87%"; 0.003 → "<1%"; null → "–". */
 export function formatPct(value: number | null | undefined): string {
+  if (value && value > 0 && value < 0.005) return "<1%";
   return value === null || value === undefined || !Number.isFinite(value) ? "–" : `${Math.round(value * 100)}%`;
 }
 
@@ -254,7 +255,8 @@ export function DataTable<Row>({
   initialSort: string;
   selectedKey?: string | null;
   onRowClick?: (row: Row) => void;
-  maxHeight?: number;
+  /** "none" = hiện hết, không cuộn bên trong. */
+  maxHeight?: number | "none";
 }) {
   const [sort, setSort] = useState<{ key: string; desc: boolean }>({ key: initialSort, desc: true });
   const sorted = useMemo(() => {
@@ -430,6 +432,126 @@ export function StageStockTable({ stages, columns, grain, today }: { stages: Sta
             ))}
           </tr>
           {rows}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export const COMPARE_DAYS = [1, 3, 7, 30] as const;
+
+/** Chọn so với mấy ngày trước. */
+export function CompareSwitch({ days, onChange }: { days: number; onChange: (days: number) => void }) {
+  return (
+    <div className="flex items-center gap-2">
+      <span className="text-sm text-slate-500">Compare with</span>
+      <ChoiceSwitch
+        value={String(days)}
+        onChange={(value) => onChange(Number(value))}
+        options={COMPARE_DAYS.map((value) => ({ value: String(value), label: value === 1 ? "1 day ago" : `${value} days ago` }))}
+      />
+    </div>
+  );
+}
+
+/**
+ * Bảng theo người: hàng là người, cột là stage. Ô = số đang ở stage đó lúc cuối hôm nay,
+ * số nhỏ bên dưới = thay đổi so với lúc cuối ngày so sánh. Hàng đầu là cả nhóm (mỗi món tính một lần).
+ */
+export function PersonStageTable({
+  stages,
+  rows,
+  all,
+  nameOf,
+  compareLabel,
+  selectedKey,
+  onRowClick,
+}: {
+  stages: StageColumn[];
+  rows: PersonStock[];
+  all: PersonStock;
+  nameOf: (key: string) => string;
+  compareLabel: string;
+  selectedKey: string | null;
+  onRowClick: (key: string) => void;
+}) {
+  const used = new Set([...all.now.keys(), ...all.before.keys()]);
+  const shown = stages.filter((stage) => used.has(stage.key));
+  const groups: Array<{ label: string; span: number }> = [];
+  for (const stage of shown) {
+    const label = stage.group ?? "";
+    if (groups.at(-1)?.label === label) groups[groups.length - 1].span += 1;
+    else groups.push({ label, span: 1 });
+  }
+  const showGroups = groups.length > 1;
+
+  const nameCell = "sticky left-0 z-[6] w-[200px] min-w-[200px] max-w-[200px] truncate border-b border-r border-slate-200 bg-white px-3 py-1.5 text-left";
+  const head = "border-b border-slate-200 bg-slate-50 px-1.5 py-2 text-xs font-semibold text-slate-600";
+  const cell = "min-w-[72px] border-b border-r border-white px-1.5 pb-1 pt-1.5 text-center tabular-nums leading-5";
+
+  const line = (row: PersonStock, label: string, top: boolean) => {
+    const selected = row.key === selectedKey;
+    return (
+      <tr
+        key={top ? "__all__" : row.key}
+        className={top ? "font-semibold" : `cursor-pointer hover:bg-slate-50 ${selected ? "bg-[#eef5fc]" : ""}`}
+        onClick={top ? undefined : () => onRowClick(row.key)}
+      >
+        <td className={`${nameCell} ${top ? "!bg-slate-50 text-slate-900" : selected ? "!bg-[#eef5fc] font-semibold text-[#1f5b96]" : "text-slate-700"}`} title={label}>
+          {label}
+        </td>
+        <td className={`${cell} ${top ? "bg-slate-50" : "bg-slate-50/60"} font-semibold text-slate-900`} title={`${label}: ${formatInt(row.totalBefore)} ${compareLabel}`}>
+          {formatInt(row.total)}
+          <ChangeText value={row.total - row.totalBefore} light={false} />
+        </td>
+        {shown.map((stage) => {
+          const value = row.now.get(stage.key) ?? 0;
+          const before = row.before.get(stage.key) ?? 0;
+          const style = top ? {} : heat(row.total ? value / row.total : 0);
+          return (
+            <td
+              key={stage.key}
+              className={`${cell} ${top ? "bg-slate-50 text-slate-900" : ""}`}
+              style={style}
+              title={`${label} · ${stage.label}: ${formatInt(value)} now, ${formatInt(before)} ${compareLabel}`}
+            >
+              {value ? formatInt(value) : <span className={top ? "text-slate-400" : "text-slate-300"}>0</span>}
+              <ChangeText value={value - before} light={Boolean(style.color === "#fff")} />
+            </td>
+          );
+        })}
+      </tr>
+    );
+  };
+
+  return (
+    <div className="overflow-x-auto rounded-lg border border-slate-200">
+      <table className="w-full border-separate border-spacing-0 text-sm">
+        <thead>
+          {showGroups ? (
+            <tr>
+              <th className={`${head} sticky left-0 z-[11] border-r`} />
+              <th className={`${head} border-r`} />
+              {groups.map((group, index) => (
+                <th key={`${group.label}-${index}`} colSpan={group.span} className={`${head} border-r border-slate-200 text-center text-slate-900`}>
+                  {group.label}
+                </th>
+              ))}
+            </tr>
+          ) : null}
+          <tr>
+            <th className={`${head} sticky left-0 z-[11] w-[200px] min-w-[200px] border-r !px-3 text-left`}>Person</th>
+            <th className={`${head} min-w-[72px] text-center`}>Total</th>
+            {shown.map((stage) => (
+              <th key={stage.key} className={`${head} min-w-[72px] max-w-[120px] text-center leading-4`} title={stage.label}>
+                {stage.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {line(all, "Everyone", true)}
+          {rows.map((row) => line(row, nameOf(row.key), false))}
         </tbody>
       </table>
     </div>

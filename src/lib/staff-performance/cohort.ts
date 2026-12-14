@@ -189,6 +189,21 @@ export function summarizeTasks(items: readonly TaskItem[]): TaskSummary {
   return summary;
 }
 
+// ---------- Tab Overall: Task / Enrollment cạnh nhau ----------
+
+export type OverallRow = { key: string; task: TaskSummary; enrollment: EnrollmentSummary };
+
+/** Mỗi người một dòng, gộp task họ làm và enrollment họ phụ trách. Task nhiều người tính cho mỗi người. */
+export function overallByPerson(tasks: readonly TaskItem[], enrollments: readonly EnrollmentItem[], nobody: string): OverallRow[] {
+  const taskGroups = groupBy(tasks, (task) => (task.owners.length ? task.owners : nobody));
+  const enrollmentGroups = groupBy(enrollments, (item) => item.responsible || nobody);
+  return [...new Set([...taskGroups.keys(), ...enrollmentGroups.keys()])].map((key) => ({
+    key,
+    task: summarizeTasks(taskGroups.get(key) ?? []),
+    enrollment: summarizeEnrollments(enrollmentGroups.get(key) ?? []),
+  }));
+}
+
 // ---------- Biểu đồ theo ngày / tuần / tháng ----------
 
 export type Grain = "day" | "week" | "month";
@@ -253,8 +268,70 @@ export type StockColumn = {
  * packed: id → [chỉ số ngày, chỉ số stage, …] theo thứ tự thời gian (data.ts đã sắp).
  * current: stage hiện tại, dùng khi không có lịch sử.
  */
+type StockItem = { id: string; createdDay: string; current: number | null };
+
+/** Stage lúc cuối mỗi ngày có đổi, theo thứ tự ngày; bắt đầu từ ngày thêm. */
+export function stageSteps(item: StockItem, packed: Readonly<Record<string, number[]>>, days: readonly string[]): Array<[string, number]> {
+  const pairs = packed[item.id] ?? [];
+  const endOfDay = new Map<string, number>();
+  for (let index = 0; index + 1 < pairs.length; index += 2) endOfDay.set(days[pairs[index]], pairs[index + 1]);
+  const steps = [...endOfDay.entries()].sort(([a], [b]) => a.localeCompare(b));
+  if (steps.length === 0) {
+    if (item.current !== null) steps.push([item.createdDay, item.current]);
+  } else if (steps[0][0] > item.createdDay) {
+    // Thiếu dòng lịch sử lúc thêm: coi như nằm ở stage đầu tiên ghi được từ ngày thêm.
+    steps.unshift([item.createdDay, steps[0][1]]);
+  }
+  return steps;
+}
+
+/** Stage lúc cuối ngày `day`; null nếu lúc đó chưa được thêm. */
+export function stageOnDay(steps: ReadonlyArray<[string, number]>, day: string): number | null {
+  let stage: number | null = null;
+  for (const [stepDay, value] of steps) {
+    if (stepDay > day) break;
+    stage = value;
+  }
+  return stage;
+}
+
+export type PersonStock = { key: string; now: Map<number, number>; before: Map<number, number>; total: number; totalBefore: number };
+
+/**
+ * Bảng theo người: mỗi người đang có bao nhiêu ở từng stage lúc cuối `today`,
+ * và lúc cuối `compareDay` (để tính +/-). Một món có nhiều người thì tính cho mỗi người.
+ */
+export function personStock(
+  items: ReadonlyArray<StockItem & { people: readonly string[] }>,
+  packed: Readonly<Record<string, number[]>>,
+  days: readonly string[],
+  today: string,
+  compareDay: string,
+): PersonStock[] {
+  const rows = new Map<string, PersonStock>();
+  const add = (map: Map<number, number>, stage: number) => map.set(stage, (map.get(stage) ?? 0) + 1);
+  for (const item of items) {
+    const steps = stageSteps(item, packed, days);
+    const now = stageOnDay(steps, today);
+    const before = stageOnDay(steps, compareDay);
+    for (const person of item.people) {
+      const row = rows.get(person) ?? { key: person, now: new Map(), before: new Map(), total: 0, totalBefore: 0 };
+      if (now !== null) {
+        add(row.now, now);
+        row.total += 1;
+      }
+      if (before !== null) {
+        add(row.before, before);
+        row.totalBefore += 1;
+      }
+      rows.set(person, row);
+    }
+  }
+  return [...rows.values()].sort((a, b) => b.total - a.total || a.key.localeCompare(b.key));
+}
+
 export function stageStock(
-  items: ReadonlyArray<{ id: string; createdDay: string; current: number | null }>,
+  items: readonly StockItem[],
   packed: Readonly<Record<string, number[]>>,
   days: readonly string[],
   grain: Grain,
@@ -267,17 +344,7 @@ export function stageStock(
     deltas.set(day, map);
   };
   for (const item of items) {
-    const pairs = packed[item.id] ?? [];
-    // Stage lúc cuối mỗi ngày có đổi.
-    const endOfDay = new Map<string, number>();
-    for (let index = 0; index + 1 < pairs.length; index += 2) endOfDay.set(days[pairs[index]], pairs[index + 1]);
-    const steps = [...endOfDay.entries()].sort(([a], [b]) => a.localeCompare(b));
-    if (steps.length === 0) {
-      if (item.current !== null) steps.push([item.createdDay, item.current]);
-    } else if (steps[0][0] > item.createdDay) {
-      // Thiếu dòng lịch sử lúc thêm: coi như nằm ở stage đầu tiên ghi được từ ngày thêm.
-      steps.unshift([item.createdDay, steps[0][1]]);
-    }
+    const steps = stageSteps(item, packed, days);
     let previous: number | null = null;
     for (const [day, stage] of steps) {
       if (stage === previous) continue;

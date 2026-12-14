@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { countByPeriod, stageStock, type Grain, enrollmentInsights, groupBy, share, summarizeEnrollments, workingByStage, type EnrollmentSummary } from "@/lib/staff-performance/cohort";
+import { countByPeriod, personStock, stageStock, type Grain, enrollmentInsights, groupBy, share, summarizeEnrollments, workingByStage, type EnrollmentSummary } from "@/lib/staff-performance/cohort";
 import { ENROLLMENT_PROGRAMS, type EnrollmentProgram } from "@/lib/enrollment/types";
 import type { EnrollmentItem } from "@/lib/staff-performance/types";
+import { addDays } from "@/lib/staff-performance/dates";
 import { OutcomeChart, WaitingChart } from "./StaffCharts";
 import {
   Alert,
@@ -12,6 +13,8 @@ import {
   DataTable,
   Empty,
   ChoiceSwitch,
+  CompareSwitch,
+  PersonStageTable,
   GrainSwitch,
   InsightsCard,
   OutcomeBar,
@@ -147,6 +150,20 @@ export function StaffEnrollmentTab({
     return stageStock(list, snapshot.moves.enrollment, snapshot.moves.days, moveGrain, today);
   }, [shown, stages, snapshot.moves, moveGrain, today, stockProgram]);
 
+  // Bảng theo người: mọi người (không lọc theo người đang chọn), cùng bộ lọc service với bảng trên.
+  const [compareDays, setCompareDays] = useState(1);
+  const personRows = useMemo(() => {
+    const stageIndex = new Map(stages.map((stage, index) => [stage.id, index]));
+    const list = (stockProgram ? items.filter((item) => item.program === stockProgram) : items).map((item) => ({
+      id: item.id,
+      createdDay: item.createdDay,
+      current: item.stageId ? (stageIndex.get(item.stageId) ?? null) : null,
+      people: [item.responsible || NOBODY, "__all__"],
+    }));
+    const rows = personStock(list, snapshot.moves.enrollment, snapshot.moves.days, today, addDays(today, -compareDays));
+    return { all: rows.find((row) => row.key === "__all__"), rows: rows.filter((row) => row.key !== "__all__") };
+  }, [items, stages, snapshot.moves, today, compareDays, stockProgram]);
+
   if (items.length === 0) return <Empty>No enrollments were added in this period.</Empty>;
 
   const byProgram = programs.map((row) => `${row.label} ${formatInt(row.s.added)}`).join(" · ");
@@ -224,6 +241,37 @@ export function StaffEnrollmentTab({
         note="Each column is a picture taken at the end of that day, week (its last day, Sunday) or month: how many of these enrollments were in each stage then. A column adds up to every one added by that day. The small number under each count is the change from the column to its right. Darker = a bigger share of the column. Newest on the left; periods where nothing changed are left out."
       >
         {stock.length ? <StageStockTable stages={stockStages} columns={stock} grain={moveGrain} today={today} /> : <Empty>No history yet.</Empty>}
+      </Section>
+
+      <Section
+        title="Each person's enrollments by stage"
+        toolbar={
+          <div className="flex flex-wrap items-center gap-2">
+            {program ? null : (
+              <ChoiceSwitch
+                value={stockProgramChoice ?? "all"}
+                onChange={(value) => setStockProgram(value === "all" ? null : (value as EnrollmentProgram))}
+                options={[{ value: "all", label: "All" }, ...ENROLLMENT_PROGRAMS.map((value) => ({ value, label: PROGRAM_LABELS[value] }))]}
+              />
+            )}
+            <CompareSwitch days={compareDays} onChange={setCompareDays} />
+          </div>
+        }
+        note={`How many of these enrollments each Responsible Enroll person has in each stage now. The small number is the change compared with the end of ${compareDays === 1 ? "yesterday" : `the day ${compareDays} days ago`}. Every enrollment is counted under the person responsible for it now, even if someone else had it then. Darker = a bigger share of that person's enrollments. Click a name to see only their numbers.`}
+      >
+        {personRows.all ? (
+          <PersonStageTable
+            stages={stockStages}
+            rows={personRows.rows}
+            all={personRows.all}
+            nameOf={nameOf}
+            compareLabel={compareDays === 1 ? "yesterday" : `${compareDays} days ago`}
+            selectedKey={staff}
+            onRowClick={(key) => selectStaff(key === staff ? null : key)}
+          />
+        ) : (
+          <Empty>No enrollments yet.</Empty>
+        )}
       </Section>
 
       <Section

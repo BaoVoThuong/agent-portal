@@ -231,11 +231,12 @@ export function StaffPersonFilter({
 }
 
 const VIEWS: Array<{ value: StaffView; label: string }> = [
+  { value: "overall", label: "Overall" },
   { value: "task", label: "Task" },
   { value: "enrollment", label: "Enrollment" },
 ];
 
-/** Hai tab Task / Enrollment, cùng kiểu với DashboardViewSwitch (Agent / Company). */
+/** Ba tab Overall / Task / Enrollment, cùng kiểu với DashboardViewSwitch (Agent / Company). */
 export function StaffViewSwitch({ view, onChange }: { view: StaffView; onChange: (view: StaffView) => void }) {
   return (
     <div className="inline-flex h-9 shrink-0 overflow-hidden rounded-lg border border-slate-300 bg-white p-0.5 shadow-sm">

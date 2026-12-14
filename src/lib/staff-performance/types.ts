@@ -9,7 +9,7 @@ import type { EnrollmentProgram } from "@/lib/enrollment/types";
 import type { TaskPriority, TaskStatus } from "@/lib/tasks/types";
 
 /** Hai tab của trang; mặc định Task. */
-export type StaffView = "task" | "enrollment";
+export type StaffView = "overall" | "task" | "enrollment";
 
 export const STAFF_DATE_PRESETS = ["today", "yesterday", "last7", "last30", "thisMonth", "lastMonth", "all", "custom"] as const;
 export type StaffDatePreset = (typeof STAFF_DATE_PRESETS)[number];

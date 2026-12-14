@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { countByPeriod, periodEnd, periodStart, stageStock, enrollmentInsights, parseEnrollments, parseTasks, summarizeEnrollments, summarizeTasks, taskInsights, workingByStage } from "./cohort";
-import type { EnrollmentTuple, StaffStage, TaskTuple } from "./types";
+import { countByPeriod, overallByPerson, periodEnd, periodStart, stageStock, personStock, enrollmentInsights, parseEnrollments, parseTasks, summarizeEnrollments, summarizeTasks, taskInsights, workingByStage } from "./cohort";
+import type { EnrollmentTuple, StaffStage, TaskItem, TaskTuple } from "./types";
 
 const DAY = 86_400;
 // 2026-12-10 12:00 Texas (18:00 UTC)
@@ -156,5 +156,44 @@ describe("periodEnd", () => {
   it("ends weeks on Sunday and months on their last day", () => {
     expect(periodEnd("2026-12-07", "week")).toBe("2026-12-13");
     expect(periodEnd("2026-02-01", "month")).toBe("2026-02-28");
+  });
+});
+
+describe("personStock", () => {
+  // ngày: 0=Dec 10, 1=Dec 11, 2=Dec 12; stage 0 → 1
+  const days = ["2026-12-10", "2026-12-11", "2026-12-12"];
+  const packed = { a: [0, 0, 2, 1], b: [1, 0] };
+  const items = [
+    { id: "a", createdDay: "2026-12-10", current: 1, people: ["ann"] },
+    { id: "b", createdDay: "2026-12-11", current: 0, people: ["ann", "bob"] },
+    { id: "c", createdDay: "2026-12-12", current: 1, people: ["bob"] },
+  ];
+  it("counts each person's items by stage now and on the compare day", () => {
+    const rows = personStock(items, packed, days, "2026-12-12", "2026-12-11");
+    const ann = rows.find((row) => row.key === "ann")!;
+    expect(Object.fromEntries(ann.now)).toEqual({ 0: 1, 1: 1 });
+    expect(Object.fromEntries(ann.before)).toEqual({ 0: 2 });
+    expect([ann.total, ann.totalBefore]).toEqual([2, 2]);
+    const bob = rows.find((row) => row.key === "bob")!;
+    expect(Object.fromEntries(bob.now)).toEqual({ 0: 1, 1: 1 });
+    expect(Object.fromEntries(bob.before)).toEqual({ 0: 1 });
+  });
+  it("leaves out items not added yet on the compare day", () => {
+    const rows = personStock(items, packed, days, "2026-12-12", "2026-12-09");
+    expect(rows.every((row) => row.totalBefore === 0)).toBe(true);
+  });
+});
+
+describe("overallByPerson", () => {
+  const task = (id: string, owners: string[], outcome: "done" | "open") =>
+    ({ id, owners, outcome, status: outcome === "done" ? "done" : "todo", doneLate: false, overdue: false, stuck: false, reopened: 0, createdEpoch: T0, closedEpoch: outcome === "done" ? T0 + DAY : null }) as unknown as TaskItem;
+  const enrollments = parseEnrollments([record("a", "quote"), record("b", "enrolled", { reached: T0 + DAY }), record("c", "quote", { responsible: null })], STAGES, DAY, NOW);
+
+  it("puts tasks and enrollments of the same person on one row", () => {
+    const rows = new Map(overallByPerson([task("1", ["cs@x.com", "bob@x.com"], "done"), task("2", ["cs@x.com"], "open"), task("3", [], "open")], enrollments, "none").map((row) => [row.key, row]));
+    expect([...rows.keys()].sort()).toEqual(["bob@x.com", "cs@x.com", "none"]);
+    expect(rows.get("cs@x.com")).toMatchObject({ task: { added: 2, done: 1, open: 1 }, enrollment: { added: 2, enrolled: 1, working: 1 } });
+    expect(rows.get("bob@x.com")).toMatchObject({ task: { added: 1 }, enrollment: { added: 0 } });
+    expect(rows.get("none")).toMatchObject({ task: { added: 1 }, enrollment: { added: 1 } });
   });
 });

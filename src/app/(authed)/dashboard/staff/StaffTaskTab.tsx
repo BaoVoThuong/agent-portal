@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { countByPeriod, stageStock, type Grain, groupBy, share, summarizeTasks, taskInsights, type TaskSummary } from "@/lib/staff-performance/cohort";
+import { countByPeriod, personStock, stageStock, type Grain, groupBy, share, summarizeTasks, taskInsights, type TaskSummary } from "@/lib/staff-performance/cohort";
 import type { TaskItem } from "@/lib/staff-performance/types";
+import { addDays } from "@/lib/staff-performance/dates";
 import { TASK_STATUSES } from "@/lib/tasks/types";
 import { OutcomeChart, WaitingChart } from "./StaffCharts";
 import {
@@ -16,6 +17,8 @@ import {
   OutcomeBar,
   Section,
   StageStockTable,
+  CompareSwitch,
+  PersonStageTable,
   daysText,
   StatCard,
   TASK_STAGE_LABELS,
@@ -132,6 +135,14 @@ export function StaffTaskTab({
     return stageStock(list, snapshot.moves.task, snapshot.moves.days, moveGrain, today);
   }, [shown, snapshot.moves, moveGrain, today]);
 
+  // Bảng theo người: mọi người (không lọc theo người đang chọn).
+  const [compareDays, setCompareDays] = useState(1);
+  const personRows = useMemo(() => {
+    const list = items.map((task) => ({ id: task.id, createdDay: task.createdDay, current: TASK_STATUSES.indexOf(task.status), people: [...ownersOf(task), "__all__"] }));
+    const rows = personStock(list, snapshot.moves.task, snapshot.moves.days, today, addDays(today, -compareDays));
+    return { all: rows.find((row) => row.key === "__all__"), rows: rows.filter((row) => row.key !== "__all__") };
+  }, [items, snapshot.moves, today, compareDays, ownersOf]);
+
   if (items.length === 0) return <Empty>No tasks were created in this period.</Empty>;
 
   const overdueColumns: Column<TaskItem>[] = [
@@ -204,6 +215,26 @@ export function StaffTaskTab({
         note="Each column is a picture taken at the end of that day, week (its last day, Sunday) or month: how many of these tasks were in each stage then. A column adds up to every one created by that day. The small number under each count is the change from the column to its right. Darker = a bigger share of the column. Newest on the left; periods where nothing changed are left out."
       >
         {stock.length ? <StageStockTable stages={stockStages} columns={stock} grain={moveGrain} today={today} /> : <Empty>No history yet.</Empty>}
+      </Section>
+
+      <Section
+        title="Each person's tasks by stage"
+        toolbar={<CompareSwitch days={compareDays} onChange={setCompareDays} />}
+        note={`How many of these tasks each person has in each stage now. The small number is the change compared with the end of ${compareDays === 1 ? "yesterday" : `the day ${compareDays} days ago`}. Every task is counted under who holds it now (or who was assigned when it was Done), even if someone else had it then. A task shared by two people counts for each; Everyone counts it once. Darker = a bigger share of that person's tasks. Click a name to see only their numbers.`}
+      >
+        {personRows.all ? (
+          <PersonStageTable
+            stages={stockStages}
+            rows={personRows.rows}
+            all={personRows.all}
+            nameOf={nameOf}
+            compareLabel={compareDays === 1 ? "yesterday" : `${compareDays} days ago`}
+            selectedKey={staff}
+            onRowClick={(key) => selectStaff(key === staff ? null : key)}
+          />
+        ) : (
+          <Empty>No tasks yet.</Empty>
+        )}
       </Section>
 
       <Section
