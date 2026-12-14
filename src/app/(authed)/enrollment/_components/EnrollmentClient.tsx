@@ -66,15 +66,23 @@ import {
   ENROLLMENT_LIVE_EVENT_DEBOUNCE_MS,
   ENROLLMENT_LIVE_REFRESH_THROTTLE_MS,
   ENROLLMENT_OPTIONS_POLL_EVERY_TICKS,
-  enrollmentBroadcastReconcileScope,
   enrollmentInvalidationReconcileScope,
   enrollmentLivePollInterval,
   enrollmentTabTag,
-  mergeEnrollmentReconcileScope,
   type EnrollmentLiveStatus,
-  type EnrollmentReconcileScope,
   type EnrollmentRefetchReason,
 } from "@/lib/enrollment/live-sync";
+import {
+  ENROLLMENT_ROWS_MAX,
+  enrollmentBroadcastWork,
+  enrollmentListTag,
+  enrollmentRowVersion,
+  formatEnrollmentRecordIds,
+  mergeEnrollmentLiveWork,
+  mergeEnrollmentRows,
+  parseEnrollmentRecordIds,
+  type EnrollmentLiveWork,
+} from "@/lib/enrollment/list-sync";
 import { tableConfigTopic } from "@/lib/table-config/realtime-topics";
 import {
   formatTableDate,
@@ -193,7 +201,7 @@ import {
   sumColumnValues,
 } from "@/lib/enrollment/column-totals";
 import { uploadAttachment } from "@/lib/tasks/upload-attachment";
-import { fetchJsonWithEtag, type EtagSnapshot } from "@/lib/http/etag-fetch";
+import { LIST_ETAG_HEADER } from "@/lib/http/list-etag-header";
 import { useHoverIntent } from "@/lib/ui/use-hover-intent";
 
 type SortKey =
@@ -1011,10 +1019,22 @@ export function EnrollmentClient({
   // between snapshots. A trigger that arrives during a request becomes one
   // trailing refresh, matching the task board's stale-while-revalidate flow.
   const recordsRefetchInFlightRef = useRef<Promise<void> | null>(null);
-  // Bản danh sách lần tải trước + ETag của nó: poll không đổi gì thì server trả 304.
-  const recordsEtagRef = useRef<EtagSnapshot | null>(null);
+  // Hàng đợi việc tải: cả list (`full`) và/hoặc vài hồ sơ (`ids`). Mỗi vòng của
+  // refetch lấy hết hàng đợi ra chạy; việc đến trong lúc chạy sang vòng sau.
   const recordsRefetchQueuedRef = useRef(false);
   const recordsRefetchQueuedReasonRef = useRef<EnrollmentRefetchReason | null>(null);
+  const rowsQueuedRef = useRef(new Set<string>());
+  const rowsQueuedReasonRef = useRef<EnrollmentRefetchReason | null>(null);
+  // Hồ sơ đã tải theo dòng nhưng phải hoãn vì tab đang ghi: chạy lại khi ghi xong.
+  const deferredRowIdsRef = useRef(new Set<string>());
+  // Dấu của từng dòng ĐÚNG như server gửi (theo object). Dòng bị sửa tại chỗ là
+  // object mới, không có ở đây = "bẩn". Từ các dấu này tab tự tính ETag của list
+  // (lib/enrollment/list-sync): khớp server thì poll nhận 304 và giữ nguyên dữ liệu.
+  const [rowVersions] = useState(() => {
+    const versions = new WeakMap<object, string>();
+    for (const record of initialRecords) versions.set(record, enrollmentRowVersion(record));
+    return versions;
+  });
   const enrollmentLayoutHydratedRef = useRef(false);
   const enrollmentLayoutUpdatedAtRef = useRef<string | null>(null);
   const enrollmentLayoutSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -1420,65 +1440,194 @@ export function EnrollmentClient({
     }
   }, [exportColumnKeys, exportRecordIds, program]);
 
-  const refetch = useCallback((reason: EnrollmentRefetchReason = "other"): Promise<void> => {
-    const current = recordsRefetchInFlightRef.current;
-    if (current) {
-      // Coalesce every trigger that arrives during a request into exactly one
-      // trailing request. This prevents a realtime burst from creating a
-      // queue of equally expensive full-list queries.
+  /**
+   * Tải lại hồ sơ. Không `ids` = cả list; có `ids` = chỉ các hồ sơ đó (plan
+   * 2026-12-14: có người sửa 1 hồ sơ thì không tải lại ~0,5 MB cả list).
+   * Single-flight: việc đến trong lúc đang tải được gộp vào hàng đợi và chạy ở
+   * vòng sau, nên một loạt tín hiệu không thành một loạt request.
+   */
+  const refetch = useCallback((
+    reason: EnrollmentRefetchReason = "other",
+    ids?: readonly string[],
+  ): Promise<void> => {
+    const queueFull = (why: EnrollmentRefetchReason) => {
       recordsRefetchQueuedRef.current = true;
-      recordsRefetchQueuedReasonRef.current ??= reason;
-      return current;
-    }
-
-    let runReason: EnrollmentRefetchReason = reason;
-    const takeQueued = () => {
-      if (!recordsRefetchQueuedRef.current) return false;
-      runReason = recordsRefetchQueuedReasonRef.current ?? "retry";
-      return true;
+      recordsRefetchQueuedReasonRef.current ??= why;
     };
+    if (ids && ids.length > 0) {
+      for (const id of ids) rowsQueuedRef.current.add(id);
+      rowsQueuedReasonRef.current ??= reason;
+      if (rowsQueuedRef.current.size > ENROLLMENT_ROWS_MAX) {
+        rowsQueuedRef.current.clear();
+        rowsQueuedReasonRef.current = null;
+        queueFull(reason);
+      }
+    } else {
+      queueFull(reason);
+    }
+    const current = recordsRefetchInFlightRef.current;
+    if (current) return current;
+
+    const tabTag = enrollmentTabTag(liveSourceId);
+    const remember = (rows: readonly EnrollmentRecordWithStats[]) => {
+      for (const row of rows) rowVersions.set(row, enrollmentRowVersion(row));
+    };
+
+    /**
+     * Chỉ tải các hồ sơ `rowIds`. `fallbackToFull`: lỗi thì xếp một lượt cả list
+     * (tắt khi đây là bước dọn dòng bẩn ngay trước lượt cả list).
+     */
+    const loadRows = async (
+      rowIds: readonly string[],
+      why: EnrollmentRefetchReason,
+      fallbackToFull: boolean,
+    ) => {
+      // Tab đang ghi: kết quả kiểu gì cũng phải giữ lại, nên khỏi gửi; chạy lại
+      // khi ghi xong (flushDeferredRefetch).
+      if (pendingRef.current.size > 0) {
+        for (const id of rowIds) deferredRowIdsRef.current.add(id);
+        return;
+      }
+      const param = formatEnrollmentRecordIds(rowIds);
+      if (!param) {
+        if (fallbackToFull) queueFull(why);
+        return;
+      }
+      const writeVersionAtIssue = writeVersionRef.current;
+      let rows: EnrollmentRecordWithStats[] | null = null;
+      try {
+        const response = await fetch(
+          `/api/enrollment?program=${program}&ids=${param}&reason=${why}&tab=${tabTag}`,
+          { cache: "no-store" },
+        );
+        const data = response.ok
+          ? ((await response.json()) as { records?: unknown })
+          : null;
+        if (data && Array.isArray(data.records)) {
+          rows = data.records as EnrollmentRecordWithStats[];
+        }
+      } catch {
+        rows = null;
+      }
+      if (!rows) {
+        if (fallbackToFull) queueFull(why);
+        return;
+      }
+      if (pendingRef.current.size > 0) {
+        // Giữ lại, không bỏ: có thể là thay đổi của người khác.
+        for (const id of rowIds) deferredRowIdsRef.current.add(id);
+        return;
+      }
+      if (writeVersionRef.current !== writeVersionAtIssue) {
+        // Tab vừa ghi xong trong lúc tải: kết quả có thể cũ hơn lượt ghi đó.
+        for (const id of rowIds) rowsQueuedRef.current.add(id);
+        rowsQueuedReasonRef.current ??= "retry";
+        return;
+      }
+      const fresh = rows;
+      remember(fresh);
+      // Vá luôn bản đồ dòng: setState chỉ chạy updater lúc render, mà lượt cả
+      // list ngay sau (bước dọn dòng bẩn) cần thấy dòng mới để tính ETag.
+      const freshById = new Map(fresh.map((row) => [row.id, row]));
+      for (const id of rowIds) {
+        const row = freshById.get(id);
+        if (row) recordRowsRef.current.set(id, row);
+        else recordRowsRef.current.delete(id);
+      }
+      updateRecords((currentRows) => mergeEnrollmentRows(currentRows, rowIds, fresh));
+    };
+
+    const loadFullList = async (why: EnrollmentRefetchReason) => {
+      // Tab đang ghi: bản tải về lúc này kiểu gì cũng bị giữ lại (có thể làm
+      // dòng vừa sửa quay về bản trước khi ghi) → khỏi tải, chạy lại khi ghi xong.
+      if (pendingRef.current.size > 0) {
+        refetchDirtyRef.current = true;
+        return;
+      }
+      // Dòng sửa tại chỗ (phản hồi PATCH, tạo mới…) không có dấu, nên ETag của
+      // list không tính được và poll sẽ tải cả list. Tải riêng các dòng đó trước.
+      const dirtyIds: string[] = [];
+      for (const row of recordRowsRef.current.values()) {
+        if (!rowVersions.has(row)) dirtyIds.push(row.id);
+      }
+      const validDirtyIds = dirtyIds.length > 0
+        ? parseEnrollmentRecordIds(dirtyIds.join(","))
+        : null;
+      if (validDirtyIds && validDirtyIds.length === dirtyIds.length) {
+        await loadRows(validDirtyIds, why, false);
+        if (pendingRef.current.size > 0) {
+          refetchDirtyRef.current = true;
+          return;
+        }
+      }
+      // ETag tự tính: chỉ có khi mọi dòng đều đúng bản server đã gửi.
+      let listTag: string | null = null;
+      const entries: [string, string][] = [];
+      for (const row of recordRowsRef.current.values()) {
+        const version = rowVersions.get(row);
+        if (!version) {
+          entries.length = 0;
+          break;
+        }
+        entries.push([row.id, version]);
+      }
+      if (entries.length > 0 && entries.length === recordRowsRef.current.size) {
+        listTag = enrollmentListTag(entries);
+      }
+      const seq = ++refetchSeqRef.current;
+      const writeVersionAtIssue = writeVersionRef.current;
+      const response = await fetch(
+        `/api/enrollment?program=${program}&reason=${why}&tab=${tabTag}`,
+        {
+          cache: "no-store",
+          headers: listTag
+            ? { "If-None-Match": listTag, [LIST_ETAG_HEADER]: listTag }
+            : undefined,
+        },
+      );
+      // 304: tab đang giữ đúng list của server → giữ nguyên, không dán bản cũ.
+      if (response.status === 304 || !response.ok) return;
+      const data = (await response.json()) as { records: EnrollmentRecordWithStats[] };
+      // A newer sequence is not expected while single-flight is active,
+      // but keep the guard for future callers and hot-reload races.
+      if (seq !== refetchSeqRef.current) return;
+      if (pendingRef.current.size > 0) {
+        // Withheld, not discarded — this payload may carry other people's
+        // changes. Re-run it once writes settle instead of allowing the
+        // list to revert to a pre-write snapshot.
+        refetchDirtyRef.current = true;
+        return;
+      }
+      if (writeVersionRef.current !== writeVersionAtIssue) {
+        // Một lượt ghi bắt đầu và xong trong lúc tải: bản này có thể cũ hơn.
+        queueFull("retry");
+        return;
+      }
+      refetchDirtyRef.current = false;
+      remember(data.records);
+      updateRecords(() => data.records);
+    };
+
     const operation = (async () => {
-      do {
+      while (recordsRefetchQueuedRef.current || rowsQueuedRef.current.size > 0) {
+        // Lấy hết hàng đợi ra. Lượt cả list gửi SAU mọi tín hiệu đã xếp nên bao
+        // luôn các hồ sơ đang chờ; tín hiệu đến trong lúc tải sang vòng sau.
+        const full = recordsRefetchQueuedRef.current;
+        const fullReason = recordsRefetchQueuedReasonRef.current ?? "retry";
+        const rowIds = [...rowsQueuedRef.current];
+        const rowsReason = rowsQueuedReasonRef.current ?? "retry";
         recordsRefetchQueuedRef.current = false;
         recordsRefetchQueuedReasonRef.current = null;
-        const seq = ++refetchSeqRef.current;
-        // Captured BEFORE the request goes out: if a write is already in
-        // flight, whatever the server returns cannot include it, so this
-        // snapshot is stale-by-construction no matter what pendingRef looks
-        // like later.
-        const hadPendingAtIssue = pendingRef.current.size > 0;
+        rowsQueuedRef.current.clear();
+        rowsQueuedReasonRef.current = null;
         try {
-          const result = await fetchJsonWithEtag(
-            `/api/enrollment?program=${program}&reason=${runReason}&tab=${enrollmentTabTag(liveSourceId)}`,
-            program,
-            recordsEtagRef,
-          );
-          if (!result.ok) continue;
-          const data = result.data as {
-            records: EnrollmentRecordWithStats[];
-          };
-          // A newer sequence is not expected while single-flight is active,
-          // but keep the guard for future callers and hot-reload races.
-          if (seq !== refetchSeqRef.current) continue;
-          if (hadPendingAtIssue || pendingRef.current.size > 0) {
-            // Withheld, not discarded — this payload may carry other people's
-            // changes. Re-run it once writes settle instead of allowing the
-            // list to revert to a pre-write snapshot.
-            if (pendingRef.current.size === 0) {
-              refetchDirtyRef.current = false;
-              recordsRefetchQueuedRef.current = true;
-            } else {
-              refetchDirtyRef.current = true;
-            }
-            continue;
-          }
-          refetchDirtyRef.current = false;
-          updateRecords(() => data.records);
+          if (full) await loadFullList(fullReason);
+          else await loadRows(rowIds, rowsReason, true);
         } catch {
           // The next realtime ping or manual refresh will retry. If another
-          // trigger arrived meanwhile, the trailing pass below will retry it.
+          // trigger arrived meanwhile, the next pass of this loop runs it.
         }
-      } while (takeQueued());
+      }
     })().finally(() => {
       if (recordsRefetchInFlightRef.current === operation) {
         recordsRefetchInFlightRef.current = null;
@@ -1487,15 +1636,22 @@ export function EnrollmentClient({
 
     recordsRefetchInFlightRef.current = operation;
     return operation;
-  }, [liveSourceId, program]);
+  }, [liveSourceId, program, rowVersions]);
 
   // Re-run an update that was dropped because a write was in flight, so we
   // never trade "UI reverts" for "UI silently stale".
   const flushDeferredRefetch = useCallback(() => {
     if (pendingRef.current.size > 0) return;
-    if (!refetchDirtyRef.current) return;
-    refetchDirtyRef.current = false;
-    void refetch("retry");
+    if (refetchDirtyRef.current) {
+      refetchDirtyRef.current = false;
+      deferredRowIdsRef.current.clear();
+      void refetch("retry");
+      return;
+    }
+    if (deferredRowIdsRef.current.size === 0) return;
+    const ids = [...deferredRowIdsRef.current];
+    deferredRowIdsRef.current.clear();
+    void refetch("retry", ids);
   }, [refetch]);
 
   const reloadOptions = useCallback((): Promise<void> => {
@@ -1581,19 +1737,26 @@ export function EnrollmentClient({
     }
     let timer: ReturnType<typeof setTimeout> | null = null;
     let active = true;
-    const schedule = (scope: "enrollments-only" | "full") => {
+    // Gộp chứ không ghi đè: việc đến trong 300 ms chờ không được mất.
+    let scheduled: EnrollmentLiveWork | null = null;
+    const schedule = (work: EnrollmentLiveWork) => {
       if (!active) return;
+      scheduled = mergeEnrollmentLiveWork(scheduled, work);
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
-        if (!active) return;
-        void refetch("broadcast");
-        if (scope === "full") void reloadOptions();
+        timer = null;
+        const next = scheduled;
+        scheduled = null;
+        if (!active || !next) return;
+        // Có mã hồ sơ → chỉ tải các hồ sơ đó; không có → cả list như trước.
+        void refetch("broadcast", next.full ? undefined : next.ids);
+        if (next.options) void reloadOptions();
       }, ENROLLMENT_LIVE_EVENT_DEBOUNCE_MS);
     };
     // Gộp tín hiệu Realtime để giới hạn số lần làm mới danh sách.
-    const broadcastGate = createBroadcastGate<EnrollmentReconcileScope>({
-      merge: mergeEnrollmentReconcileScope,
-      fire: (scope) => schedule(scope),
+    const broadcastGate = createBroadcastGate<EnrollmentLiveWork>({
+      merge: mergeEnrollmentLiveWork,
+      fire: (work) => schedule(work),
     });
     const channel = sb
       .channel(enrollmentTopic(program))
@@ -1602,22 +1765,15 @@ export function EnrollmentClient({
         { event: "changed" },
         (message: { payload?: Record<string, unknown> }) => {
           if (!active) return;
-          const sourceId =
-            typeof message.payload?.sourceId === "string"
-              ? message.payload.sourceId
-              : undefined;
-          const scope = enrollmentBroadcastReconcileScope(
-            sourceId,
-            liveSourceId,
-          );
-          if (scope) broadcastGate.push(scope);
+          const work = enrollmentBroadcastWork(message.payload, liveSourceId);
+          if (work) broadcastGate.push(work);
         },
       )
       .subscribe((status) => {
         if (!active) return;
         if (status === "SUBSCRIBED") {
           setLiveStatus("live");
-          schedule("full");
+          schedule({ full: true, options: true, ids: [] });
           return;
         }
         if (
@@ -1643,7 +1799,9 @@ export function EnrollmentClient({
         liveSourceId,
       );
       if (!scope) return;
-      void refetch("invalidation");
+      // Tab khác cùng trình duyệt sửa 1 hồ sơ → chỉ tải hồ sơ đó.
+      const ids = parseEnrollmentRecordIds(invalidation.recordId);
+      void refetch("invalidation", ids ?? undefined);
       if (scope === "full") void reloadOptions();
     });
     return unsubscribe;
@@ -1939,7 +2097,7 @@ export function EnrollmentClient({
       if (data.warnings?.length) setWarning("Saved. Some notifications could not be sent.");
       created = data.record;
       updateRecords((current) => [created, ...current]);
-      publishEnrollmentDataInvalidation({ sourceId: liveSourceId });
+      publishEnrollmentDataInvalidation({ recordId: created.id, sourceId: liveSourceId });
     } finally {
       finishPendingMutation();
     }
@@ -2300,7 +2458,7 @@ export function EnrollmentClient({
           onParentUpdatedAt={(updatedAt) =>
             applyParentUpdatedAt(openRecord.id, updatedAt)
           }
-          onParentRefresh={() => refetch("parent")}
+          onParentRefresh={() => refetch("parent", [openRecord.id])}
         />
       ) : null}
 

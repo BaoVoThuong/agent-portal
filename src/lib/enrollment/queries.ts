@@ -201,10 +201,15 @@ function isMissingCarrierIdsColumn(error: SupabaseLikeError): boolean {
 
 export async function fetchEnrollmentRecords(
   program: EnrollmentProgram,
-  scope: EnrollmentScope
+  scope: EnrollmentScope,
+  options: { ids?: readonly string[] } = {},
 ): Promise<EnrollmentRecordWithStats[]> {
   const supabase = getSupabaseAdmin();
   const queryClient = supabase as unknown as LooseSupabaseClient;
+  // `ids`: chỉ đọc các hồ sơ này (tải theo dòng). Cùng scope, cùng cột, cùng
+  // child stats với list, nên mỗi dòng giống hệt dòng của list.
+  const ids = options.ids;
+  if (ids && ids.length === 0) return [];
   const readList = (columns: string) =>
     readAllRowsById<{ id: string }>((afterId, pageSize, withCount) => {
       let query = queryClient
@@ -212,6 +217,7 @@ export async function fetchEnrollmentRecords(
         .select(columns, withCount ? { count: "exact" } : undefined)
         .eq("program", program)
         .is("archived_at", null);
+      if (ids) query = query.in("id", ids);
       if (afterId) query = query.gt("id", afterId);
       return applyEnrollmentScope(query, scope)
         .order("id", { ascending: true })
@@ -266,10 +272,10 @@ export async function fetchEnrollmentRecords(
     String(b.updated_at ?? "").localeCompare(String(a.updated_at ?? "")) ||
     a.id.localeCompare(b.id)
   );
-  const ids = records.map((record) => record.id);
-  if (ids.length === 0) return [];
+  const recordIds = records.map((record) => record.id);
+  if (recordIds.length === 0) return [];
 
-  const stats = await fetchEnrollmentListChildStats(supabase, ids);
+  const stats = await fetchEnrollmentListChildStats(supabase, recordIds);
   return records.map((record) => ({
     ...record,
     comment_count: stats.get(record.id)?.comment_count ?? 0,

@@ -1,14 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   canRefreshEnrollmentData,
-  enrollmentBroadcastReconcileScope,
   enrollmentInvalidationReconcileScope,
   enrollmentLivePollInterval,
   enrollmentRefetchDisposition,
   enrollmentTabTag,
   ENROLLMENT_LIST_RECONCILE_MS,
   ENROLLMENT_LIVE_RECONCILE_MS,
-  mergeEnrollmentReconcileScope,
   parseEnrollmentRefetchReason,
   parseEnrollmentTabTag,
 } from "./live-sync";
@@ -29,9 +27,10 @@ describe("enrollment live sync", () => {
     ).toBe("enrollments-only");
   });
 
-  it("merges full invalidation scope", () => {
-    expect(mergeEnrollmentReconcileScope("enrollments-only", "full")).toBe("full");
-    expect(enrollmentBroadcastReconcileScope("mine", "mine")).toBeNull();
+  it("asks for a full reload when an invalidation names no record", () => {
+    expect(
+      enrollmentInvalidationReconcileScope({ origin: "storage", sourceId: "other" }, "mine"),
+    ).toBe("full");
   });
 
   it("defers a refetch while a write is pending", () => {

@@ -183,7 +183,7 @@ export async function POST(request: Request, { params }: Ctx) {
 
     try {
       const delivered = await Promise.all([
-        broadcastEnrollmentChanged(loaded.record.program, sourceId),
+        broadcastEnrollmentChanged(loaded.record.program, sourceId, [id]),
         broadcastEnrollmentRoom(id, sourceId),
       ]);
       if (!delivered.every(Boolean)) {

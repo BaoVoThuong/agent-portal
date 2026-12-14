@@ -24,6 +24,21 @@ describe("jsonWithEtag", () => {
     expect(await response.json()).toEqual({ rows: [1, 2] });
   });
 
+  it("uses a caller-computed ETag instead of hashing the body", async () => {
+    const etag = '"el1-abc-def"';
+    const first = jsonWithEtag(get(), { rows: [1] }, "enrollment-list", { etag });
+    expect(first.status).toBe(200);
+    expect(first.headers.get("ETag")).toBe(etag);
+
+    const again = jsonWithEtag(
+      get({ [LIST_ETAG_HEADER]: etag }),
+      { rows: [1] },
+      "enrollment-list",
+      { etag },
+    );
+    expect(again.status).toBe(304);
+  });
+
   it("returns 304 with no body when If-None-Match carries this exact list", async () => {
     const etag = etagFor(JSON.stringify({ rows: [1, 2] }));
     const response = jsonWithEtag(get({ "If-None-Match": etag }), { rows: [1, 2] }, "test-list");

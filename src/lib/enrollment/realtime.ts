@@ -6,6 +6,7 @@ import {
   enrollmentTopic,
 } from "./realtime-topics";
 import { ENROLLMENT_PROGRAMS, type EnrollmentProgram } from "./types";
+import { formatEnrollmentRecordIds } from "./list-sync";
 
 export {
   ENROLLMENT_MUTATION_SOURCE_HEADER,
@@ -98,6 +99,7 @@ export function readEnrollmentMutationSourceId(
 export async function broadcastEnrollmentChanged(
   program?: EnrollmentProgram,
   sourceId?: string,
+  recordIds?: readonly string[],
 ): Promise<boolean> {
   // Không truyền program = phát cho MỌI chương trình. Đọc từ ENROLLMENT_PROGRAMS
   // để một chương trình mới không lặng lẽ mất realtime.
@@ -105,6 +107,10 @@ export async function broadcastEnrollmentChanged(
     ? [enrollmentTopic(program), ENROLLMENT_TOPIC]
     : [...ENROLLMENT_PROGRAMS.map(enrollmentTopic), ENROLLMENT_TOPIC];
   const payload: Record<string, string> = sourceId ? { sourceId } : {};
+  // Có mã hồ sơ thì tab khác chỉ tải lại các hồ sơ đó, không tải cả list
+  // (plan 2026-12-14). Thay đổi hàng loạt không truyền → tab tải cả list như cũ.
+  const ids = recordIds ? formatEnrollmentRecordIds(recordIds) : null;
+  if (ids) payload.recordIds = ids;
   return sendEnrollmentBroadcastMessages(
     topics.map((topic) => ({ topic, event: "changed", payload })),
   );

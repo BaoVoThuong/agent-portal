@@ -63,6 +63,11 @@ import { resolveEnrollmentScope } from "@/lib/enrollment/scope";
 import { RouteTiming } from "@/lib/server-timing";
 import { parseEnrollmentRefetchReason, parseEnrollmentTabTag } from "@/lib/enrollment/live-sync";
 import { jsonWithEtag } from "@/lib/http/json-etag";
+import {
+  enrollmentListTag,
+  enrollmentRowVersion,
+  parseEnrollmentRecordIds,
+} from "@/lib/enrollment/list-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -89,7 +94,11 @@ const OPTION_FIELDS = {
 } as const;
 
 export async function GET(request: Request) {
-  const timing = new RouteTiming("enrollment-list");
+  const params = new URL(request.url).searchParams;
+  // `ids` = tải theo dòng: chỉ các hồ sơ vừa đổi (plan 2026-12-14). Không có
+  // `ids` = cả list như trước.
+  const idsParam = params.get("ids");
+  const timing = new RouteTiming(idsParam === null ? "enrollment-list" : "enrollment-rows");
   const respond = (body: unknown, status = 200) => {
     const response = NextResponse.json(body, { status });
     response.headers.set("Server-Timing", timing.headerValue());
@@ -101,28 +110,42 @@ export async function GET(request: Request) {
     return respond({ error: actorResult.error }, actorResult.status);
   }
 
-  const program = parseEnrollmentProgram(
-    new URL(request.url).searchParams.get("program")
-  );
+  const program = parseEnrollmentProgram(params.get("program"));
   if (!program) {
     return respond({ error: "Invalid enrollment program." }, 400);
   }
-  console.info(
-    `[enrollment-list] reason=${parseEnrollmentRefetchReason(
-      new URL(request.url).searchParams.get("reason"),
-    )} program=${program} tab=${parseEnrollmentTabTag(
-      new URL(request.url).searchParams.get("tab"),
-    )}`,
-  );
+  const ids = idsParam === null ? null : parseEnrollmentRecordIds(idsParam);
+  if (idsParam !== null && !ids) {
+    return respond({ error: "Invalid record ids." }, 400);
+  }
+  const reason = parseEnrollmentRefetchReason(params.get("reason"));
+  const tab = parseEnrollmentTabTag(params.get("tab"));
+  if (!ids) {
+    console.info(`[enrollment-list] reason=${reason} program=${program} tab=${tab}`);
+  }
   try {
     const scope = await timing.measure("scope", () =>
       resolveEnrollmentScope(actorResult.actor),
     );
     const records = await timing.measure("records", () =>
-      fetchEnrollmentRecords(program, scope),
+      fetchEnrollmentRecords(program, scope, ids ? { ids } : {}),
     );
-    // Poll mà danh sách không đổi → 304 không body (xem lib/http/json-etag).
-    const response = jsonWithEtag(request, { records }, "enrollment-list");
+    if (ids) {
+      // Hồ sơ ngoài quyền xem / đã archive không có trong kết quả, y như không
+      // tồn tại: tab sẽ bỏ dòng đó.
+      console.info(
+        `[enrollment-rows] reason=${reason} program=${program} tab=${tab} n=${ids.length} found=${records.length}`,
+      );
+      const response = respond({ records });
+      response.headers.set("Cache-Control", "private, no-store");
+      return response;
+    }
+    // ETag = dấu ghép từ từng dòng, để tab đã vá vài dòng vẫn nhận 304 khi khớp
+    // server (xem lib/enrollment/list-sync).
+    const etag = enrollmentListTag(
+      records.map((record) => [record.id, enrollmentRowVersion(record)] as const),
+    );
+    const response = jsonWithEtag(request, { records }, "enrollment-list", { etag });
     response.headers.set("Server-Timing", timing.headerValue());
     timing.log(response.status);
     return response;
@@ -449,7 +472,7 @@ export async function POST(request: Request) {
   }
 
   after(async () => {
-    const delivered = await broadcastEnrollmentChanged(program, sourceId);
+    const delivered = await broadcastEnrollmentChanged(program, sourceId, [record.id]);
     if (!delivered) {
       console.error("Enrollment create broadcast failed after commit", {
         recordId: record.id,

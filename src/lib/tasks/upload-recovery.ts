@@ -179,7 +179,7 @@ async function emitRecoverySideEffects(intent: UploadIntent): Promise<void> {
       .maybeSingle();
     if (error || !record) return;
     await Promise.all([
-      realtime.broadcastEnrollmentChanged(record.program),
+      realtime.broadcastEnrollmentChanged(record.program, undefined, [intent.record_id]),
       realtime.broadcastEnrollmentRoom(intent.record_id),
     ]);
     if (intent.comment_id) return;

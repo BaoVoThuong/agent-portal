@@ -477,7 +477,7 @@ export async function POST(request: Request, { params }: Ctx) {
       }
     }
     const delivered = await Promise.all([
-      broadcastEnrollmentChanged(context.record.program, sourceId),
+      broadcastEnrollmentChanged(context.record.program, sourceId, [id]),
       broadcastEnrollmentRoom(id, sourceId),
     ]);
     if (!delivered.every(Boolean)) sideEffectWarnings.push("Attachment broadcast failed.");

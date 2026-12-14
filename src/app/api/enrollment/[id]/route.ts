@@ -678,7 +678,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
   }
   after(async () => {
     const delivered = await Promise.all([
-      broadcastEnrollmentChanged(current.program, sourceId),
+      broadcastEnrollmentChanged(current.program, sourceId, [id]),
       broadcastEnrollmentRoom(id, sourceId),
     ]);
     if (!delivered.every(Boolean)) {
@@ -779,6 +779,7 @@ export async function DELETE(request: Request, { params }: Ctx) {
       broadcastEnrollmentChanged(
         (currentData as { program: EnrollmentProgram }).program,
         sourceId,
+        [id],
       ),
       broadcastEnrollmentRoom(id, sourceId),
     ]);

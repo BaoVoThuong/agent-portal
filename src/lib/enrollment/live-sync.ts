@@ -49,13 +49,6 @@ export function parseEnrollmentTabTag(value: string | null): string {
   return value !== null && /^[a-z0-9]{1,8}$/.test(value) ? value : "none";
 }
 
-export function mergeEnrollmentReconcileScope(
-  current: EnrollmentReconcileScope | null,
-  incoming: EnrollmentReconcileScope,
-): EnrollmentReconcileScope {
-  return current === "full" || incoming === "full" ? "full" : "enrollments-only";
-}
-
 export function enrollmentInvalidationReconcileScope(
   invalidation: EnrollmentInvalidationSignal,
   ownSourceId: string,
@@ -66,13 +59,7 @@ export function enrollmentInvalidationReconcileScope(
   return invalidation.recordId ? "enrollments-only" : "full";
 }
 
-export function enrollmentBroadcastReconcileScope(
-  sourceId: string | undefined,
-  ownSourceId: string,
-): EnrollmentReconcileScope | null {
-  if (sourceId === ownSourceId) return null;
-  return sourceId ? "enrollments-only" : "full";
-}
+// Tín hiệu Realtime `changed`: xem enrollmentBroadcastWork trong list-sync.ts.
 
 export type EnrollmentRefetchDisposition = "defer" | "retry" | "apply";
 

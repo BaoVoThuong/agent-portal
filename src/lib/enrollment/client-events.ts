@@ -2,6 +2,7 @@ import {
   clearCachedEnrollmentDetails,
   invalidateEnrollmentDetail,
 } from "./detail-cache";
+import { parseEnrollmentRecordIds } from "./list-sync";
 
 export const OPEN_ENROLLMENT_EVENT = "open-enrollment-record";
 export const ENROLLMENT_DATA_INVALIDATED_EVENT = "agent-portal:enrollments-invalidated";
@@ -22,6 +23,24 @@ export function createEnrollmentDataInvalidationSourceId(prefix: string): string
   return [prefix, Date.now().toString(36), nonce].join(":");
 }
 
+/**
+ * Giá trị ghi vào localStorage để báo các tab khác cùng trình duyệt:
+ * `<thời gian>:<nonce>` hoặc `<thời gian>:<nonce>:<mã hồ sơ>`. Có mã thì tab kia
+ * chỉ tải lại hồ sơ đó; không có (hoặc bản cũ) thì tải cả list.
+ */
+export function enrollmentInvalidationStorageValue(
+  now: number,
+  nonce: string,
+  recordId?: string,
+): string {
+  return recordId ? `${now}:${nonce}:${recordId}` : `${now}:${nonce}`;
+}
+
+export function readEnrollmentInvalidationRecordId(value: string): string | undefined {
+  const ids = parseEnrollmentRecordIds(value.split(":")[2]);
+  return ids?.length === 1 ? ids[0] : undefined;
+}
+
 export function publishEnrollmentDataInvalidation(options: {
   recordId?: string;
   sourceId?: string;
@@ -39,7 +58,7 @@ export function publishEnrollmentDataInvalidation(options: {
         : Math.random().toString(36).slice(2);
     window.localStorage.setItem(
       ENROLLMENT_DATA_INVALIDATED_STORAGE_KEY,
-      `${Date.now()}:${nonce}`,
+      enrollmentInvalidationStorageValue(Date.now(), nonce, options.recordId),
     );
   } catch {
     // Same-document delivery already happened; realtime and polling remain
@@ -64,8 +83,10 @@ export function subscribeEnrollmentDataInvalidation(
       event.key === ENROLLMENT_DATA_INVALIDATED_STORAGE_KEY &&
       event.newValue !== null
     ) {
-      clearCachedEnrollmentDetails();
-      listener({ origin: "storage" });
+      const recordId = readEnrollmentInvalidationRecordId(event.newValue);
+      if (recordId) invalidateEnrollmentDetail(recordId);
+      else clearCachedEnrollmentDetails();
+      listener({ origin: "storage", recordId });
     }
   };
   window.addEventListener(ENROLLMENT_DATA_INVALIDATED_EVENT, onDocument);

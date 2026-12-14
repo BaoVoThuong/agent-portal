@@ -126,6 +126,7 @@ describe("fetchEnrollmentRecords paging", () => {
     afterId: string | null;
     limit: number | null;
     scoped: string | null;
+    ids?: string[];
   };
 
   afterEach(() => {
@@ -166,6 +167,10 @@ describe("fetchEnrollmentRecords paging", () => {
         },
         eq: () => builder,
         is: () => builder,
+        in: (_column: string, values: string[]) => {
+          request.ids = values;
+          return builder;
+        },
         or: (filter: string) => {
           request.scoped = filter;
           return builder;
@@ -184,7 +189,9 @@ describe("fetchEnrollmentRecords paging", () => {
           reject?: (reason: unknown) => unknown,
         ) => {
           const index = requests.push(request) - 1;
-          const all = options.rows();
+          const all = options.rows().filter(
+            (row) => !request.ids || request.ids.includes(row.id),
+          );
           const cursor = request.afterId;
           const found = cursor === null ? 0 : all.findIndex((row) => row.id > cursor);
           const begin = found === -1 ? all.length : found;
@@ -222,6 +229,34 @@ describe("fetchEnrollmentRecords paging", () => {
     const stamps = records.map((record) => record.updated_at);
     expect([...stamps].sort().reverse()).toEqual(stamps);
     expect(rpc).toHaveBeenCalledOnce();
+  });
+
+  it("reads only the requested records, inside the viewer's scope", async () => {
+    const all = makeRows(30);
+    const { queries, requests, rpc } = await load({ rows: () => all });
+    const records = await queries.fetchEnrollmentRecords(
+      "aca",
+      {
+        seeAll: false,
+        agentEmails: ["agent@example.com"],
+        viewerEmail: "cs@example.com",
+        personColumns: [],
+      } as never,
+      { ids: ["rec-00003", "rec-00007"] },
+    );
+    expect(records.map((record) => record.id).sort()).toEqual(["rec-00003", "rec-00007"]);
+    expect(requests[0].ids).toEqual(["rec-00003", "rec-00007"]);
+    expect(requests[0].scoped).toContain("agent_email.in.");
+    // Child stats (comment_search_text…) giống list: chỉ cho các dòng này.
+    expect(rpc).toHaveBeenCalledWith("enrollment_list_child_stats", {
+      p_record_ids: expect.arrayContaining(["rec-00003", "rec-00007"]),
+    });
+  });
+
+  it("does not query when asked for no records", async () => {
+    const { queries, requests } = await load({ rows: () => makeRows(3) });
+    expect(await queries.fetchEnrollmentRecords("aca", { seeAll: true }, { ids: [] })).toEqual([]);
+    expect(requests).toHaveLength(0);
   });
 
   it("applies the viewer's scope to every page", async () => {

@@ -6,6 +6,15 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-14 — Enrollment: có người sửa 1 hồ sơ thì tab khác chỉ tải lại hồ sơ đó
+
+- Trước đây mỗi lần ai đó sửa, tạo, archive, comment hay thêm file ở một hồ sơ, mọi tab Enrollment đang mở tải lại **cả danh sách** (~0,5 MB với ACA). Đo 13/12: 81% số lượt tải cả list là vì lý do này, và `/api/enrollment` chiếm ~93% Fast Origin Transfer.
+- Tin Realtime `changed` nay kèm `recordIds`. Tab khác chỉ gọi `GET /api/enrollment?program=…&ids=…` (tối đa 50 mã) rồi vá các dòng đó. Dùng cùng quyền xem và cùng cột với danh sách: hồ sơ ngoài quyền xem hoặc đã archive không trả về, tab bỏ dòng đó. Tab khác trong cùng trình duyệt và drawer lưu comment cũng chỉ tải đúng 1 hồ sơ. Tín hiệu giữa các tab cùng trình duyệt (localStorage) nay ghi kèm mã hồ sơ; trước đó tab nhận không biết hồ sơ nào nên tải cả danh sách (`client-events.ts`).
+- Import, đổi option sets, đổi cấu hình bảng, đổi người trong queue vẫn tải cả danh sách như cũ. Quá 50 hồ sơ hoặc tải theo dòng bị lỗi thì cũng tải cả danh sách.
+- ETag của danh sách Enrollment đổi từ sha1 của cả body sang dấu ghép từ dấu từng dòng (`src/lib/enrollment/list-sync.ts`). Tab tự tính lại dấu sau khi vá dòng nên poll 60 giây vẫn nhận 304 khi đã khớp server. Nhận 304 thì giữ nguyên dữ liệu đang hiện, không dán lại bản cũ. Lệch bất cứ gì (lỡ tin Realtime, đổi quyền xem…) thì poll tải cả danh sách như trước.
+- Tab đang lưu thì không tải danh sách nữa (trước đây tải rồi bỏ kết quả), chạy lại khi lưu xong.
+- Task board không đổi.
+
 ## 2026-12-14 — Staff Performance: tab Overall
 
 - Thêm tab **Overall**, đứng đầu và mở mặc định (Task giờ là `?view=task`). 6 thẻ, mỗi thẻ hai số **Task / Enrollment**: New, Finished (Done / Reached Enrolled), Not finished yet, Stuck quá N ngày, Ended without finishing (Cancelled / Terminated), Usual time to finish (trung vị). Dưới là bảng từng người cùng kiểu "15 / 26".
