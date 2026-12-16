@@ -479,6 +479,21 @@ export function StageStockTable({ stages, columns, grain, today }: { stages: Sta
             ))}
           </tr>
           {rows}
+          {columns.some((column) => column.reached !== undefined) ? (
+            <tr className="font-semibold">
+              <td
+                className={`${nameCell} !border-t-2 !border-t-slate-300 !bg-emerald-50 text-slate-900`}
+                title="Enrollments that reached Enrolled (stage 6 or later, not Terminated) for the first time in this period. A jump such as 3 → 8 counts too."
+              >
+                Newly reached Enrolled
+              </td>
+              {columns.map((column) => (
+                <td key={column.start} className={`${cell} border-t-2 border-t-slate-300 bg-emerald-50 text-[#0a7a52]`}>
+                  <CountChange value={column.reached ?? 0} change={undefined} />
+                </td>
+              ))}
+            </tr>
+          ) : null}
         </tbody>
       </table>
     </div>

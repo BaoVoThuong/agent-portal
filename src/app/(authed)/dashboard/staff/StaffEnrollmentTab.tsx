@@ -175,7 +175,9 @@ export function StaffEnrollmentTab({
       createdDay: item.createdDay,
       current: item.stageId ? (stageIndex.get(item.stageId) ?? null) : null,
     }));
-    return stageStock(list, snapshot.moves.enrollment, snapshot.moves.days, moveGrain, today);
+    // Stage tính là đã Enrolled (ACA/Medicare: số ≥ 6, trừ Terminated) — dòng cuối bảng.
+    const reached = new Set(stages.flatMap((stage, index) => (stage.reached ? [index] : [])));
+    return stageStock(list, snapshot.moves.enrollment, snapshot.moves.days, moveGrain, today, reached);
   }, [shown, stages, snapshot.moves, moveGrain, today, stockProgram]);
 
   // Bảng theo người: mọi người (không lọc theo người đang chọn), cùng bộ lọc service với bảng trên.

@@ -254,6 +254,12 @@ export type StockColumn = {
   change: Map<number, number>;
   total: number;
   totalChange: number;
+  /**
+   * Số món LẦN ĐẦU vào một stage tính là đã Enrolled trong kỳ (vd 3 → 8 cũng tính,
+   * vì đã qua 6). Thêm thẳng vào stage Enrolled thì tính vào ngày thêm. Chỉ có khi
+   * truyền `reachedStages`.
+   */
+  reached?: number;
 };
 
 /**
@@ -332,8 +338,10 @@ export function stageStock(
   days: readonly string[],
   grain: Grain,
   today: string,
+  reachedStages?: ReadonlySet<number>,
 ): StockColumn[] {
   const deltas = new Map<string, Map<number, number>>();
+  const reachedByPeriod = new Map<string, number>();
   const bump = (day: string, stage: number, value: number) => {
     const map = deltas.get(day) ?? new Map<number, number>();
     map.set(stage, (map.get(stage) ?? 0) + value);
@@ -342,6 +350,11 @@ export function stageStock(
   for (const item of items) {
     const steps = stageSteps(item, packed, days);
     let previous: number | null = null;
+    const firstReached = reachedStages ? steps.find(([, stage]) => reachedStages.has(stage)) : undefined;
+    if (firstReached) {
+      const key = periodStart(firstReached[0], grain);
+      reachedByPeriod.set(key, (reachedByPeriod.get(key) ?? 0) + 1);
+    }
     for (const [day, stage] of steps) {
       if (stage === previous) continue;
       if (previous !== null) bump(day, previous, -1);
@@ -357,6 +370,8 @@ export function stageStock(
     for (const [stage, value] of map) sum.set(stage, (sum.get(stage) ?? 0) + value);
     periods.set(key, sum);
   }
+  // Kỳ chỉ có món tới Enrolled mà các stage bù trừ về 0 vẫn phải có cột.
+  for (const key of reachedByPeriod.keys()) if (!periods.has(key)) periods.set(key, new Map());
 
   const columns: StockColumn[] = [];
   const stock = new Map<number, number>();
@@ -368,11 +383,12 @@ export function stageStock(
       change.set(stage, value);
       stock.set(stage, (stock.get(stage) ?? 0) + value);
     }
-    if (change.size === 0) continue;
+    const reached = reachedStages ? (reachedByPeriod.get(start) ?? 0) : undefined;
+    if (change.size === 0 && !reached) continue;
     const totalChange = [...change.values()].reduce((acc, value) => acc + value, 0);
     total += totalChange;
     const end = periodEnd(start, grain);
-    columns.push({ start, asOf: end > today ? today : end, counts: new Map([...stock].filter(([, value]) => value !== 0)), change, total, totalChange });
+    columns.push({ start, asOf: end > today ? today : end, counts: new Map([...stock].filter(([, value]) => value !== 0)), change, total, totalChange, reached });
   }
   return columns.reverse();
 }

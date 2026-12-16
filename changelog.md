@@ -6,6 +6,12 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-16 — Task Tracking: dòng "Newly reached Enrolled" dưới bảng stage theo ngày
+
+- Tab Enrollment, bảng stage theo ngày/tuần/tháng có thêm dòng cuối: số hồ sơ **lần đầu** vào một stage tính là đã Enrolled trong kỳ đó. Stage tính là Enrolled dùng đúng `reachedEnrolledStageIds` (ACA/Medicare: số ≥ 6, trừ Terminated) như Enrollment Overview, nên nhảy 3 → 8 cũng tính.
+- Mỗi hồ sơ chỉ tính một lần, ở ngày đầu tiên nó nằm ở stage Enrolled lúc cuối ngày (`stageStock` trong `lib/staff-performance/cohort.ts`, tham số `reachedStages`). Thêm thẳng vào stage Enrolled thì tính vào ngày thêm. Vào rồi ra trong cùng một ngày thì không tính (khớp với các ô khác của bảng, vốn chụp cuối ngày).
+- Bảng stage của tab Task không đổi.
+
 ## 2026-12-16 — Chuông thông báo: tab Mentions
 
 - Chuông có thêm tab **Mentions** (sau All, Unread): chỉ những thông báo mình được @mention, cả đã đọc lẫn chưa đọc, giống mục Mentions của Slack.

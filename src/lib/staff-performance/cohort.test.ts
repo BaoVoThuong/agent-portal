@@ -181,6 +181,27 @@ describe("stageStock", () => {
       ["2026-12-13", { 0: 1, 1: 1, 3: 1 }, { 0: 1, 1: 1, 3: 1 }],
     ]);
   });
+
+  it("counts items reaching an Enrolled stage for the first time in each period", () => {
+    // Stage 2 and 3 count as Enrolled. a jumps 1 → 2 on Dec 14; c is added straight into 3 on Dec 9.
+    // d: added Dec 7 in 2, back to 0 Dec 8, into 3 Dec 14 — only its first time (Dec 7) counts.
+    const withD = { ...packed, d: [0, 2, 1, 0, 3, 3] };
+    const list = [...items, { id: "d", createdDay: "2026-12-07", current: 3 }];
+    const reached = new Set([2, 3]);
+    const daily = stageStock(list, withD, days, "day", "2026-12-14", reached);
+    expect(daily.map((column) => [column.asOf, column.reached])).toEqual([
+      ["2026-12-14", 1],
+      ["2026-12-09", 1],
+      ["2026-12-08", 0],
+      ["2026-12-07", 1],
+    ]);
+    const weekly = stageStock(list, withD, days, "week", "2026-12-15", reached);
+    expect(weekly.map((column) => [column.asOf, column.reached])).toEqual([
+      ["2026-12-15", 1],
+      ["2026-12-13", 2],
+    ]);
+    expect(stageStock(list, withD, days, "day", "2026-12-14").every((column) => column.reached === undefined)).toBe(true);
+  });
 });
 
 describe("periodEnd", () => {
