@@ -6,6 +6,12 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-16 — Chuông thông báo: tab Mentions
+
+- Chuông có thêm tab **Mentions** (sau All, Unread): chỉ những thông báo mình được @mention, cả đã đọc lẫn chưa đọc, giống mục Mentions của Slack.
+- `GET /api/tasks/notifications?filter=mentions` lọc `type = 'mentioned'` trên mọi bảng thông báo (task, enrollment, time off, provider); phân trang `before`/`skip` như cũ. Số trên chuông và tab Unread không đổi.
+- Tab tải khi được mở, tải lại khi có thông báo mới hoặc đã quá 60 giây; đọc / bỏ đọc / Mark all read cập nhật cả tab này.
+
 ## 2026-12-16 — Enrollment: tạo mới thì Year mặc định 2027
 
 - Form New enrollment điền sẵn cột Year = 2027 (`CREATE_DEFAULT_YEAR` trong `EnrollmentClient.tsx`). Cột Year nhận theo `isYearTableColumn`; dropdown thì chọn lựa chọn có nhãn "2027" (không có lựa chọn đó thì để trống như cũ), cột chữ/số thì ghi thẳng 2027. Người tạo vẫn đổi được.

@@ -249,15 +249,18 @@ export async function GET(req: Request) {
   }
 
   // One bell page, newest first. `filter=unread` keeps only what still counts
-  // as unread; `before` + `skip` continue with the next, older page. `skip`
+  // as unread, `filter=mentions` only @mentions; `before` + `skip` continue with the next, older page. `skip`
   // covers rows already shown at exactly `before`: a cron run inserts many
   // rows at the same instant, and a page edge inside that batch must not drop
   // the rest of it.
   const unreadOnly = searchParams.get("filter") === "unread";
+  // Tab Mentions: chỉ thông báo người này được @mention (mọi bảng dùng cùng type).
+  const mentionsOnly = searchParams.get("filter") === "mentions";
   const cursor = parseNotificationPageCursor(searchParams);
   const pageOf = (table: string, columns: string, skipIds: readonly string[]) => {
     let query = supabase.from(table).select(columns).eq("recipient_email", email);
     if (unreadOnly) query = query.eq("is_read", false).gte("created_at", UNREAD_SINCE);
+    if (mentionsOnly) query = query.eq("type", "mentioned");
     if (cursor) {
       query = query.lte("created_at", cursor.before);
       if (skipIds.length > 0) query = query.not("id", "in", `(${skipIds.join(",")})`);

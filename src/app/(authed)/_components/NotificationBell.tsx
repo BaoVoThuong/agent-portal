@@ -71,7 +71,9 @@ const TOAST_MS = 7000;
 const REALTIME_PING_DEBOUNCE_MS = 1500;
 const MENTION_TOKEN = /@\[([^\]]+)\]\(([^()\s]+@[^()\s]+)\)/g;
 
-type ListTab = "all" | "unread";
+/** "mentions": chỉ thông báo mình được @mention, như mục Mentions của Slack. */
+type ListTab = "all" | "unread" | "mentions";
+type SecondaryTab = Exclude<ListTab, "unread">;
 
 function timeAgo(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -248,7 +250,7 @@ async function requestNotificationPage(
   after: readonly Notif[] = [],
 ): Promise<NotificationPage | null> {
   const params = new URLSearchParams();
-  if (filter === "unread") params.set("filter", "unread");
+  if (filter !== "all") params.set("filter", filter);
   const last = after[after.length - 1];
   if (last) {
     params.set("before", last.created_at);
@@ -282,6 +284,7 @@ export function NotificationBell() {
   // unread). All is fetched only when its tab is opened.
   const [unreadList, setUnreadList] = useState<ListState>(EMPTY_LIST);
   const [allList, setAllList] = useState<ListState>(EMPTY_LIST);
+  const [mentionsList, setMentionsList] = useState<ListState>(EMPTY_LIST);
   // The bell opens on Unread (user decision 2026-10-19).
   const [tab, setTab] = useState<ListTab>("unread");
   const [loadingMore, setLoadingMore] = useState(false);
@@ -322,10 +325,10 @@ export function NotificationBell() {
   /** Read requests still on their way to the server. */
   const pendingReadsRef = useRef(0);
   /** Newest first-page request per tab; an older response is dropped. */
-  const requestSeqRef = useRef<Record<ListTab, number>>({ unread: 0, all: 0 });
-  const fetchedAtRef = useRef<Record<ListTab, number | null>>({ unread: null, all: null });
-  /** Something new arrived since the All tab was fetched. */
-  const allStaleRef = useRef(true);
+  const requestSeqRef = useRef<Record<ListTab, number>>({ unread: 0, all: 0, mentions: 0 });
+  const fetchedAtRef = useRef<Record<ListTab, number | null>>({ unread: null, all: null, mentions: null });
+  /** Something new arrived since the All / Mentions tab was fetched. */
+  const staleRef = useRef<Record<SecondaryTab, boolean>>({ all: true, mentions: true });
 
   const applyLocalReads = useCallback(
     (list: Notif[]) =>
@@ -397,7 +400,7 @@ export function NotificationBell() {
     );
     const fresh = unseen.filter((n) => !n.is_read);
     list.forEach((n) => seenIds.current.add(n.id));
-    if (unseen.length > 0) allStaleRef.current = true;
+    if (unseen.length > 0) staleRef.current.all = staleRef.current.mentions = true;
 
     // Assignment and other task notifications are a second reliable signal
     // that the board snapshot is stale. This repairs the list immediately
@@ -431,19 +434,19 @@ export function NotificationBell() {
     return true;
   }, [acceptCount, applyLocalReads]);
 
-  const loadAll = useCallback(async () => {
-    const seq = ++requestSeqRef.current.all;
+  const loadSecondary = useCallback(async (which: SecondaryTab) => {
+    const seq = ++requestSeqRef.current[which];
     const epoch = readEpochRef.current;
-    allStaleRef.current = false;
-    const page = await requestNotificationPage("all");
+    staleRef.current[which] = false;
+    const page = await requestNotificationPage(which);
     if (!page) {
-      allStaleRef.current = true;
+      staleRef.current[which] = true;
       return;
     }
-    if (seq !== requestSeqRef.current.all) return;
+    if (seq !== requestSeqRef.current[which]) return;
     const list = applyLocalReads(page.list);
-    fetchedAtRef.current.all = Date.now();
-    setAllList((current) => ({
+    fetchedAtRef.current[which] = Date.now();
+    (which === "all" ? setAllList : setMentionsList)((current) => ({
       ...mergeFirstPage(list, page.hasMore, current),
       fetchedAt: Date.now(),
     }));
@@ -469,7 +472,7 @@ export function NotificationBell() {
       // số trên chuông nhảy mà không có gì dựng toast hay kêu chuông, nên người
       // dùng chỉ biết lúc tự bấm vào chuông.
       if (hasNewerNotification(cursorRef.current, latestAt)) {
-        allStaleRef.current = true;
+        staleRef.current.all = staleRef.current.mentions = true;
         await load();
         return;
       }
@@ -493,19 +496,22 @@ export function NotificationBell() {
         force ||
         fetchedAt === null ||
         Date.now() - fetchedAt > LIST_STALE_MS ||
-        (which === "all" && allStaleRef.current);
-      if (stale) void (which === "unread" ? load() : loadAll());
+        (which !== "unread" && staleRef.current[which]);
+      if (stale) void (which === "unread" ? load() : loadSecondary(which));
     },
-    [load, loadAll],
+    [load, loadSecondary],
   );
 
   /** Applies a change to every list the dropdown can show. */
   const updateEveryList = useCallback((update: (list: Notif[]) => Notif[]) => {
     setUnreadList((current) => ({ ...current, items: update(current.items) }));
     setAllList((current) => ({ ...current, items: update(current.items) }));
+    setMentionsList((current) => ({ ...current, items: update(current.items) }));
   }, []);
 
-  const activeList = tab === "unread" ? unreadList : allList;
+  const listOf = (which: ListTab) =>
+    which === "unread" ? unreadList : which === "all" ? allList : mentionsList;
+  const activeList = listOf(tab);
   // A row read here leaves the Unread tab at once, whatever a slower
   // response still says about it.
   const visibleItems =
@@ -516,14 +522,14 @@ export function NotificationBell() {
   async function loadMore() {
     if (loadingMore) return;
     const which = tab;
-    const current = which === "unread" ? unreadList : allList;
+    const current = listOf(which);
     setLoadingMore(true);
     try {
       const page = await requestNotificationPage(which, current.items);
       if (!page) return;
       const list = applyLocalReads(page.list);
       // An older page's unread count is not used: the first page owns the badge.
-      (which === "unread" ? setUnreadList : setAllList)((latest) => ({
+      (which === "unread" ? setUnreadList : which === "all" ? setAllList : setMentionsList)((latest) => ({
         ...latest,
         items: mergeNotifs(latest.items, list),
         hasMore: page.hasMore,
@@ -604,7 +610,7 @@ export function NotificationBell() {
     () =>
       subscribeNotificationsRead((taskId) => {
         const isThisTask = (n: Notif) => entityKind(n) === "task" && entityId(n) === taskId;
-        for (const n of [...unreadList.items, ...allList.items]) {
+        for (const n of [...unreadList.items, ...allList.items, ...mentionsList.items]) {
           if (!isThisTask(n)) continue;
           readIdsRef.current.add(n.id);
           unreadIdsRef.current.delete(n.id);
@@ -618,7 +624,7 @@ export function NotificationBell() {
         }));
         void loadSummary();
       }),
-    [allList.items, loadSummary, unreadList.items, updateEveryList]
+    [allList.items, loadSummary, mentionsList.items, unreadList.items, updateEveryList]
   );
 
   // Ask once for OS-notification permission (so background toasts can fire).
@@ -658,7 +664,7 @@ export function NotificationBell() {
         if (pingTimerRef.current !== null) window.clearTimeout(pingTimerRef.current);
         pingTimerRef.current = window.setTimeout(() => {
           pingTimerRef.current = null;
-          allStaleRef.current = true;
+          staleRef.current.all = staleRef.current.mentions = true;
           void load();
         }, REALTIME_PING_DEBOUNCE_MS);
       })
@@ -730,7 +736,9 @@ export function NotificationBell() {
 
   async function markRead(ids: string[]) {
     if (ids.length === 0) return;
-    const known = new Map([...allList.items, ...unreadList.items].map((n) => [n.id, n]));
+    const known = new Map(
+      [...allList.items, ...mentionsList.items, ...unreadList.items].map((n) => [n.id, n]),
+    );
     // Chỉ những thông báo đang chưa đọc mới làm giảm số trên chuông (trước đây
     // trừ cả thông báo đã đọc rồi). Id chưa có trong danh sách coi như chưa đọc.
     const changedIds = ids.filter((id) => !known.get(id)?.is_read);
@@ -776,7 +784,9 @@ export function NotificationBell() {
     if (unread === 0) return;
     // Only what this bell has seen. A notification that lands while the
     // request travels stays unread instead of being cleared unseen.
-    const upTo = cursorRef.current ?? newestNotificationAt([...unreadList.items, ...allList.items]);
+    const upTo =
+      cursorRef.current ??
+      newestNotificationAt([...unreadList.items, ...allList.items, ...mentionsList.items]);
     if (!upTo) return;
     const upToMs = Date.parse(upTo);
     const previousUpTo = allReadUpToRef.current;
@@ -785,7 +795,7 @@ export function NotificationBell() {
     // Mark all read clears the to-dos too: they were all created before now.
     unreadIdsRef.current.clear();
     const changed = new Set(
-      [...unreadList.items, ...allList.items]
+      [...unreadList.items, ...allList.items, ...mentionsList.items]
         .filter((n) => !n.is_read && Date.parse(n.created_at) <= upToMs)
         .map((n) => n.id),
     );
@@ -870,6 +880,7 @@ export function NotificationBell() {
                 [
                   ["all", "All"],
                   ["unread", "Unread"],
+                  ["mentions", "Mentions"],
                 ] as const
               ).map(([value, label]) => (
                 <button
@@ -900,7 +911,9 @@ export function NotificationBell() {
                     ? "Loading…"
                     : tab === "unread"
                       ? "No unread notifications."
-                      : "Nothing yet."}
+                      : tab === "mentions"
+                        ? "No one has mentioned you yet."
+                        : "Nothing yet."}
                 </p>
               ) : (
                 visibleItems.map((n) => (
