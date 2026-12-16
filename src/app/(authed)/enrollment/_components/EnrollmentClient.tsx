@@ -5369,10 +5369,6 @@ function NewEnrollmentDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [invalidKeys, setInvalidKeys] = useState<ReadonlySet<string>>(new Set());
-  const [customValues, setCustomValues] = useState<Record<string, unknown>>({});
-  const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
-  const [fileError, setFileError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const customOptionsByColumnId = useMemo(() => {
     const result = new Map<string, TableColumnOption[]>();
     for (const option of tableColumnOptions) {
@@ -5383,6 +5379,14 @@ function NewEnrollmentDialog({
     }
     return result;
   }, [tableColumnOptions]);
+  // Year mặc định CREATE_DEFAULT_YEAR (user 2026-12-16), người tạo vẫn đổi được.
+  const [initialCustomValues] = useState<Record<string, unknown>>(() =>
+    defaultCreateCustomValues(customColumns, customOptionsByColumnId)
+  );
+  const [customValues, setCustomValues] = useState<Record<string, unknown>>(initialCustomValues);
+  const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const removedFields = findInvalidEnrollmentOptionFields(form, optionsBySet);
@@ -5423,7 +5427,10 @@ function NewEnrollmentDialog({
     Object.entries(form).some(([field, value]) => field !== "stage_id" && value.trim() !== "") ||
     form.stage_id !== initialStageId ||
     carrierIds.length > 0 ||
-    Object.values(customValues).some((value) => value !== null && value !== undefined && value !== "") ||
+    Object.entries(customValues).some(
+      ([key, value]) =>
+        value !== initialCustomValues[key] && value !== null && value !== undefined && value !== ""
+    ) ||
     pendingFiles.length > 0;
   useEffect(() => {
     if (!hasUnsavedInput) return;
@@ -5929,6 +5936,35 @@ function NewEnrollmentDialog({
       </div>
     </div>
   );
+}
+
+/** Năm điền sẵn vào cột Year khi tạo Enrollment mới. */
+const CREATE_DEFAULT_YEAR = "2027";
+
+/**
+ * Giá trị điền sẵn cho cột tự thêm lúc mở form New enrollment: chỉ cột Year.
+ * Dropdown lưu mã lựa chọn nên tìm lựa chọn có nhãn "2027"; không có lựa chọn
+ * đó thì để trống. Cột chữ/số lưu thẳng năm.
+ */
+function defaultCreateCustomValues(
+  columns: readonly TableColumn[],
+  optionsByColumnId: ReadonlyMap<string, readonly TableColumnOption[]>
+): Record<string, unknown> {
+  const values: Record<string, unknown> = {};
+  for (const column of columns) {
+    if (!isYearTableColumn(column)) continue;
+    if (column.type === "dropdown") {
+      const option = (optionsByColumnId.get(column.id) ?? []).find(
+        (candidate) => candidate.label.trim() === CREATE_DEFAULT_YEAR
+      );
+      if (option) values[column.key] = option.id;
+    } else if (column.type === "number") {
+      values[column.key] = Number(CREATE_DEFAULT_YEAR);
+    } else if (column.type === "text") {
+      values[column.key] = CREATE_DEFAULT_YEAR;
+    }
+  }
+  return values;
 }
 
 function CreateEnrollmentCustomField({

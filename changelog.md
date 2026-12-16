@@ -6,6 +6,11 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-16 — Enrollment: tạo mới thì Year mặc định 2027
+
+- Form New enrollment điền sẵn cột Year = 2027 (`CREATE_DEFAULT_YEAR` trong `EnrollmentClient.tsx`). Cột Year nhận theo `isYearTableColumn`; dropdown thì chọn lựa chọn có nhãn "2027" (không có lựa chọn đó thì để trống như cũ), cột chữ/số thì ghi thẳng 2027. Người tạo vẫn đổi được.
+- Chỉ áp dụng khi tạo bằng form; Import và hồ sơ cũ không đổi. Giá trị điền sẵn không tính là "chưa lưu" khi đóng tab.
+
 ## 2026-12-14 — Enrollment: có người sửa 1 hồ sơ thì tab khác chỉ tải lại hồ sơ đó
 
 - Trước đây mỗi lần ai đó sửa, tạo, archive, comment hay thêm file ở một hồ sơ, mọi tab Enrollment đang mở tải lại **cả danh sách** (~0,5 MB với ACA). Đo 13/12: 81% số lượt tải cả list là vì lý do này, và `/api/enrollment` chiếm ~93% Fast Origin Transfer.
