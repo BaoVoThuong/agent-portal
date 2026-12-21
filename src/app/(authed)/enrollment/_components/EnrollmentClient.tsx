@@ -1,7 +1,14 @@
 "use client";
 
 import { PhoneFilterToggle, PhoneMoreActions } from "@/app/(authed)/_shared/phone-ui";
-import { PhoneBadge, PhoneCard, PhoneCardList } from "@/app/(authed)/_shared/phone-ui";
+import {
+  PHONE_CLOSE_BUTTON_CLASS,
+  PHONE_FULLSCREEN_DIALOG_CLASS,
+  PhoneBadge,
+  PhoneCard,
+  PhoneCardList,
+  PhonePaneTab,
+} from "@/app/(authed)/_shared/phone-ui";
 import { useIsPhone } from "@/lib/use-is-phone";
 import { useSearchParams } from "next/navigation";
 import {
@@ -153,6 +160,7 @@ import { EditableCustomCell } from "../../_shared/EditableCustomCell";
 import { MultiValueBadges } from "../../_shared/MultiValueBadges";
 import { ControlledCustomField } from "../../_shared/ControlledCustomField";
 import { SearchableListboxPanel } from "../../_shared/SearchableListboxPanel";
+import { PhoneEditableText } from "../../_shared/PhoneEditableText";
 import { Toast } from "../../_shared/Toast";
 import { useBackgroundUploads } from "../../_shared/useBackgroundUploads";
 import { CommentThread } from "../../tasks/_components/CommentThread";
@@ -326,16 +334,16 @@ const FILTER_SELECT_BUTTON_CLASS =
 const INPUT_CLASS =
   "w-full rounded border-2 border-[#dfe1e6] bg-white px-3 py-2 text-sm text-[#172b4d] outline-none transition hover:border-[#c1c7d0] focus:border-[#0c66e4] disabled:cursor-not-allowed disabled:border-[#dfe1e6] disabled:bg-[#f4f5f7] disabled:text-[#6b778c]";
 const DETAIL_FIELD_BUTTON_CLASS =
-  "flex h-9 w-full min-w-0 items-center gap-2 rounded-lg border-2 border-[#dfe1e6] bg-white px-2 py-1.5 text-left text-sm font-semibold text-[#172b4d] outline-none transition hover:border-[#c1c7d0] focus:border-[#0c66e4]";
+  "flex h-9 w-full min-w-0 items-center gap-2 rounded-lg border-2 border-[#dfe1e6] bg-white px-2 py-1.5 text-left text-sm font-semibold text-[#172b4d] outline-none transition hover:border-[#c1c7d0] focus:border-[#0c66e4] max-md:h-11 max-md:px-3";
 const DETAIL_FIELD_INPUT_CLASS =
-  "h-9 w-full rounded-lg border-2 border-[#dfe1e6] bg-white px-2 text-sm font-semibold text-[#172b4d] outline-none transition focus:border-[#0c66e4]";
+  "h-9 w-full rounded-lg border-2 border-[#dfe1e6] bg-white px-2 text-sm font-semibold text-[#172b4d] outline-none transition focus:border-[#0c66e4] max-md:h-11";
 const DETAIL_FIELD_DISPLAY_CLASS =
-  "h-9 w-full rounded-lg border-2 border-[#dfe1e6] bg-white px-2 py-1.5 text-left text-sm font-semibold text-[#172b4d] hover:border-[#c1c7d0] hover:bg-white disabled:bg-[#f4f5f7]";
+  "h-9 w-full rounded-lg border-2 border-[#dfe1e6] bg-white px-2 py-1.5 text-left text-sm font-semibold text-[#172b4d] hover:border-[#c1c7d0] hover:bg-white disabled:bg-[#f4f5f7] max-md:h-11";
 const LABEL_CLASS =
   "text-xs font-bold uppercase tracking-wide text-[#6b778c]";
 // Ô chọn người trong form chi tiết: khung của Task (min-h-10) hạ về h-9 cho
 // bằng các ô bên cạnh — Agent / Responsible / Follow up từng cao hơn Stage, PCP.
-const DETAIL_ASSIGNEE_BUTTON_CLASS = `${TASK_ASSIGNEE_BUTTON_CLASS} !min-h-9 !py-1`;
+const DETAIL_ASSIGNEE_BUTTON_CLASS = `${TASK_ASSIGNEE_BUTTON_CLASS} !min-h-9 !py-1 max-md:!min-h-11`;
 const COMPACT_DETAIL_FIELD_CLASS = "block shrink-0 space-y-1";
 const COMPACT_DETAIL_INPUT_CLASS = `${INPUT_CLASS} h-9 !px-2 !py-1.5 font-semibold`;
 const COMPACT_DESCRIPTION_CLASS = `${INPUT_CLASS} min-h-[88px] max-h-[168px] resize-none overflow-x-hidden !px-2 !py-2 leading-6`;
@@ -3081,7 +3089,11 @@ function EnrollmentTable({
           getKey={(record) => record.id}
           renderItem={(record) => {
             const stage = record.stage_id ? optionsById.get(record.stage_id) : undefined;
-            const carrier = record.carrier_id ? optionsById.get(record.carrier_id) : undefined;
+            // Carrier nhiều hãng: thẻ hiện đủ như drawer, không chỉ hãng đầu.
+            const carrierLabel = enrollmentCarrierIds(record)
+              .map((id) => optionsById.get(id)?.label)
+              .filter(Boolean)
+              .join(", ");
             const name = record.client_name?.trim() || "No client name";
             return (
               <PhoneCard
@@ -3103,7 +3115,7 @@ function EnrollmentTable({
                       ? peopleByEmail.get(record.caller_email) ?? formatEmailAsName(record.caller_email)
                       : "—",
                   },
-                  { label: "Carrier", value: carrier?.label ?? "—" },
+                  { label: "Carrier", value: carrierLabel || "—" },
                   { label: "Due", value: record.due_date ? formatTableDate(record.due_date) : "—" },
                 ]}
               />
@@ -4443,6 +4455,14 @@ function EnrollmentDrawer({
   );
   const detailRequestSequenceRef = useRef(0);
   const [tab, setTab] = useState<"comments" | "activity">("comments");
+  // Điện thoại: chi tiết và trao đổi là hai tab riêng (xem PhonePaneTab). Mở từ
+  // chuông/mention (có highlightCommentId) thì vào thẳng Comments.
+  const isPhone = useIsPhone();
+  const [phonePane, setPhonePane] = useState<"details" | "discussion">(() =>
+    highlightCommentId ? "discussion" : "details",
+  );
+  // Điện thoại chỉ hiện 5 ô hay sửa; các ô còn lại gập vào "More details".
+  const [showAllFields, setShowAllFields] = useState(false);
   const [reactionRefreshKey, setReactionRefreshKey] = useState(0);
   const [attachmentPreview, setAttachmentPreview] =
     useState<AttachmentPreview | null>(null);
@@ -4504,6 +4524,14 @@ function EnrollmentDrawer({
   const showPcp2026 = showField("pcp2026");
   const showQc = showField("qc");
   const visibleDetailColumns = detailColumns;
+  // Điện thoại: Stage/Due/Payment/Consent/Carrier luôn hiện (ô agent hay sửa
+  // nhất); phần còn lại gập sau nút "More details". Máy tính không đổi:
+  // các class này chỉ có `max-md:`.
+  const phoneMoreCount =
+    [showAca, showPlatform, showAgent, showCaller, showResponsible, showCreatedBy, showPcp2025, showPcp2026, showQc]
+      .filter(Boolean).length + visibleDetailColumns.length;
+  // Một ô bắt buộc đang báo lỗi thì không được nằm khuất sau nút gập.
+  const phoneMoreFieldClass = `max-md:order-3 ${showAllFields || invalidKeys.size > 0 ? "" : "max-md:hidden"}`;
 
   function markInvalid(key: string) {
     setInvalidKeys((current) => new Set([...current, key]));
@@ -4788,10 +4816,10 @@ function EnrollmentDrawer({
       <div
         role="dialog"
         aria-modal="true"
-        className="flex h-[calc(100dvh-5rem)] max-h-[760px] w-full max-w-[1160px] flex-col overflow-hidden rounded-xl bg-white shadow-2xl"
+        className={`flex h-[calc(100dvh-5rem)] max-h-[760px] w-full max-w-[1160px] flex-col overflow-hidden rounded-xl bg-white shadow-2xl ${PHONE_FULLSCREEN_DIALOG_CLASS}`}
         onClick={(event) => event.stopPropagation()}
       >
-        <header className="flex items-center justify-between border-b border-[#dfe1e6] px-4 py-2.5">
+        <header className="flex items-center justify-between border-b border-[#dfe1e6] px-4 py-2.5 max-md:py-0 max-md:pl-4 max-md:pr-1">
           <span className="font-mono text-sm font-bold text-[#97a0af]">
             {enrollmentDisplayKey(record.display_number, record.program)}
           </span>
@@ -4799,16 +4827,42 @@ function EnrollmentDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded p-1.5 text-[#42526e] transition hover:bg-[#f4f5f7]"
+            className={`rounded p-1.5 text-[#42526e] transition hover:bg-[#f4f5f7] ${PHONE_CLOSE_BUTTON_CLASS}`}
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4 max-md:h-5 max-md:w-5" />
           </button>
         </header>
 
-        <div className="flex-1 overflow-y-auto xl:overflow-hidden">
-          <div className="grid min-h-full grid-cols-1 xl:h-full xl:grid-cols-[minmax(0,3fr)_minmax(440px,2fr)] xl:grid-rows-[auto_minmax(0,1fr)]">
+        <nav aria-label="Record sections" className="flex shrink-0 border-b border-[#dfe1e6] px-2 md:hidden">
+          <PhonePaneTab
+            label="Details"
+            active={phonePane === "details"}
+            onClick={() => setPhonePane("details")}
+          />
+          <PhonePaneTab
+            label="Comments"
+            count={record.comment_count}
+            active={phonePane === "discussion" && tab === "comments"}
+            onClick={() => {
+              setPhonePane("discussion");
+              setTab("comments");
+            }}
+          />
+          <PhonePaneTab
+            label="Activity"
+            count={detail?.activity.length ?? 0}
+            active={phonePane === "discussion" && tab === "activity"}
+            onClick={() => {
+              setPhonePane("discussion");
+              setTab("activity");
+            }}
+          />
+        </nav>
+
+        <div className={`flex-1 overflow-y-auto xl:overflow-hidden ${phonePane === "discussion" ? "max-md:overflow-hidden" : ""}`}>
+          <div className={`grid min-h-full grid-cols-1 xl:h-full xl:grid-cols-[minmax(0,3fr)_minmax(440px,2fr)] xl:grid-rows-[auto_minmax(0,1fr)] ${phonePane === "discussion" ? "max-md:flex max-md:h-full max-md:flex-col" : ""}`}>
             <main className="contents">
-              <div className="order-1 flex min-w-0 flex-col gap-3 p-4 pb-0 xl:col-start-1 xl:row-start-1">
+              <div className={`order-1 flex min-w-0 flex-col gap-3 p-4 pb-0 xl:col-start-1 xl:row-start-1 ${phonePane === "discussion" ? "max-md:hidden" : ""}`}>
               {showClient ? (
                 <label className={COMPACT_DETAIL_FIELD_CLASS}>
                   <span className={LABEL_CLASS}>
@@ -4816,6 +4870,7 @@ function EnrollmentDrawer({
                     {requiredColumnKeys.has("client") ? REQUIRED_MARK : null}
                   </span>
                   <EditableInput
+                    label={columnByKey.get("client")?.label ?? "Client Name"}
                     value={record.client_name ?? ""}
                     placeholder="Client name"
                     canEdit={capabilities.canEditContent}
@@ -4824,7 +4879,7 @@ function EnrollmentDrawer({
                     invalid={isInvalid("client")}
                     onRejectEmpty={() => markInvalid("client")}
                     onEditStart={() => clearInvalid("client")}
-                    onSave={async (value) => { await onPatch({ client_name: value }); }}
+                    onSave={(value) => onPatch({ client_name: value })}
                   />
                 </label>
               ) : null}
@@ -4837,6 +4892,7 @@ function EnrollmentDrawer({
                   </span>
                   <div className="flex gap-1.5">
                     <EditableInput
+                      label={columnByKey.get("fub")?.label ?? "FUB Link"}
                       value={record.fub_link ?? ""}
                       placeholder="No FUB link"
                       canEdit={capabilities.canEditContent}
@@ -4845,7 +4901,7 @@ function EnrollmentDrawer({
                       invalid={isInvalid("fub")}
                       onRejectEmpty={() => markInvalid("fub")}
                       onEditStart={() => clearInvalid("fub")}
-                      onSave={async (value) => { await onPatch({ fub_link: value }); }}
+                      onSave={(value) => onPatch({ fub_link: value })}
                     />
                     {fubHref ? (
                       <a
@@ -4868,11 +4924,12 @@ function EnrollmentDrawer({
                   {requiredColumnKeys.has("description") ? REQUIRED_MARK : null}
                 </span>
                 <EditableTextarea
+                  label={columnByKey.get("description")?.label ?? "Description"}
                   value={record.description ?? ""}
                   placeholder="No description"
                   canEdit={capabilities.canEditContent}
                   className={COMPACT_DESCRIPTION_CLASS}
-                  onSave={async (value) => { await onPatch({ description: value }); }}
+                  onSave={(value) => onPatch({ description: value })}
                 />
               </label>
 
@@ -4882,8 +4939,12 @@ function EnrollmentDrawer({
               />
               </div>
 
-              <section className="order-3 flex min-h-[34rem] min-w-0 flex-col gap-3 border-t border-[#dfe1e6] bg-white p-4 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:h-full xl:min-h-0 xl:border-l xl:border-t-0">
-                <div className="flex shrink-0 flex-wrap items-center gap-5 border-b border-[#dfe1e6]">
+              <section className={`order-3 flex min-h-[34rem] min-w-0 flex-col gap-3 border-t border-[#dfe1e6] bg-white p-4 xl:col-start-2 xl:row-span-2 xl:row-start-1 xl:h-full xl:min-h-0 xl:border-l xl:border-t-0 ${
+                phonePane === "details"
+                  ? "max-md:hidden"
+                  : "max-md:min-h-0 max-md:flex-1 max-md:border-t-0 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+              }`}>
+                <div className="flex shrink-0 flex-wrap items-center gap-5 border-b border-[#dfe1e6] max-md:hidden">
                   <DrawerTab
                     label="Comments"
                     count={record.comment_count}
@@ -4957,12 +5018,23 @@ function EnrollmentDrawer({
               </section>
             </main>
 
-          <aside className="order-2 min-w-0 border-t border-[#dfe1e6] bg-white px-4 pb-4 pt-3 xl:col-start-1 xl:row-start-2 xl:min-h-0 xl:overflow-y-auto">
+          <aside className={`order-2 min-w-0 border-t border-[#dfe1e6] bg-white px-4 pb-4 pt-3 xl:col-start-1 xl:row-start-2 xl:min-h-0 xl:overflow-y-auto ${phonePane === "discussion" ? "max-md:hidden" : ""}`}>
             <section>
               <h2 className="text-sm font-bold text-[#172b4d]">Enrollment details</h2>
               <div className="mt-3 grid grid-cols-1 gap-x-3 gap-y-2.5 sm:grid-cols-2 xl:grid-cols-3">
+              {phoneMoreCount > 0 ? (
+                <button
+                  type="button"
+                  aria-expanded={showAllFields}
+                  onClick={() => setShowAllFields((current) => !current)}
+                  className="col-span-full inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-[#dfe1e6] text-sm font-semibold text-[#44546f] active:bg-[#f4f5f7] md:hidden max-md:order-2"
+                >
+                  {showAllFields ? "Fewer details" : `More details (${phoneMoreCount})`}
+                  <ChevronDown className={`h-4 w-4 transition ${showAllFields ? "rotate-180" : ""}`} />
+                </button>
+              ) : null}
               {showStage ? (
-                <FieldBlock
+                <FieldBlock className={PHONE_KEY_FIELD_CLASS}
                   label={columnByKey.get("stage")?.label ?? "Stage"}
                   required={requiredColumnKeys.has("stage")}
                 >
@@ -4984,10 +5056,25 @@ function EnrollmentDrawer({
               ) : null}
 
               {showDue ? (
-                <FieldBlock
+                <FieldBlock className={PHONE_KEY_FIELD_CLASS}
                   label={columnByKey.get("due")?.label ?? "Due date"}
                   required={requiredColumnKeys.has("due")}
                 >
+                  {isPhone ? (
+                    <PhoneEditableText
+                      value={formatDateInput(record.due_date)}
+                      display={record.due_date ? formatTableDate(record.due_date) : undefined}
+                      label={columnByKey.get("due")?.label ?? "Due date"}
+                      placeholder="No due date"
+                      inputType="date"
+                      canEdit={capabilities.canEditDueDate}
+                      required={requiredColumnKeys.has("due")}
+                      onSave={async (next) => {
+                        if (next === formatDateInput(record.due_date)) return;
+                        return onPatch({ due_date: next });
+                      }}
+                    />
+                  ) : (
                   <input
                     type="date"
                     value={formatDateInput(record.due_date)}
@@ -5000,11 +5087,12 @@ function EnrollmentDrawer({
                     }}
                     className={`${INPUT_CLASS} h-9 px-2 py-1.5 font-medium text-[#42526e] disabled:cursor-not-allowed disabled:bg-[#f4f5f7]`}
                   />
+                  )}
                 </FieldBlock>
               ) : null}
 
               {showPayment ? (
-                <FieldBlock
+                <FieldBlock className={PHONE_KEY_FIELD_CLASS}
                   label={columnByKey.get("payment")?.label ?? "Payment"}
                   required={requiredColumnKeys.has("payment")}
                 >
@@ -5020,7 +5108,7 @@ function EnrollmentDrawer({
               ) : null}
 
               {showCarrier ? (
-                <FieldBlock
+                <FieldBlock className={PHONE_KEY_FIELD_CLASS}
                   label={columnByKey.get("carrier")?.label ?? "Carrier"}
                   required={requiredColumnKeys.has("carrier")}
                 >
@@ -5037,7 +5125,7 @@ function EnrollmentDrawer({
               ) : null}
 
               {showAca ? (
-                  <FieldBlock
+                  <FieldBlock className={phoneMoreFieldClass}
                     label={columnByKey.get("aca")?.label ?? "AC"}
                     required={requiredColumnKeys.has("aca")}
                   >
@@ -5053,7 +5141,7 @@ function EnrollmentDrawer({
               ) : null}
 
               {showConsent ? (
-                  <FieldBlock
+                  <FieldBlock className={PHONE_KEY_FIELD_CLASS}
                     label={columnByKey.get("consent")?.label ?? "Consent"}
                     required={requiredColumnKeys.has("consent")}
                   >
@@ -5069,7 +5157,7 @@ function EnrollmentDrawer({
               ) : null}
 
               {showPlatform ? (
-                  <FieldBlock
+                  <FieldBlock className={phoneMoreFieldClass}
                     label={columnByKey.get("platform")?.label ?? "Platform"}
                     required={requiredColumnKeys.has("platform")}
                   >
@@ -5085,7 +5173,7 @@ function EnrollmentDrawer({
               ) : null}
 
               {showAgent ? (
-                <FieldBlock
+                <FieldBlock className={phoneMoreFieldClass}
                   label={columnByKey.get("agent")?.label ?? "Agent"}
                   required={requiredColumnKeys.has("agent")}
                   invalid={isInvalid("agent")}
@@ -5111,7 +5199,7 @@ function EnrollmentDrawer({
               ) : null}
 
               {showCaller ? (
-                <FieldBlock
+                <FieldBlock className={phoneMoreFieldClass}
                   label={columnByKey.get("caller")?.label ?? "Caller"}
                   required={requiredColumnKeys.has("caller")}
                 >
@@ -5129,7 +5217,7 @@ function EnrollmentDrawer({
               ) : null}
 
               {showResponsible ? (
-                <FieldBlock
+                <FieldBlock className={phoneMoreFieldClass}
                   label={
                     columnByKey.get("responsible")?.label ??
                     programColumnLabel(record.program, "responsible", "Responsible enroll")
@@ -5151,7 +5239,7 @@ function EnrollmentDrawer({
               ) : null}
 
               {showCreatedBy ? (
-                <FieldBlock label={columnByKey.get("createdBy")?.label ?? "Opened by"}>
+                <FieldBlock className={phoneMoreFieldClass} label={columnByKey.get("createdBy")?.label ?? "Opened by"}>
                   <div className="min-h-9 rounded-lg border border-[#dfe1e6] bg-[#f4f5f7] px-3 py-2 text-sm font-medium text-[#172b4d]">
                     {personLabel(record.created_by_email, peopleByEmail)}
                   </div>
@@ -5159,7 +5247,7 @@ function EnrollmentDrawer({
               ) : null}
 
               {showPcp2025 ? (
-                <FieldBlock
+                <FieldBlock className={phoneMoreFieldClass}
                   label={
                     columnByKey.get("pcp2025")?.label ??
                     programColumnLabel(record.program, "pcp2025", "PCP 2025")
@@ -5167,6 +5255,7 @@ function EnrollmentDrawer({
                   required={requiredColumnKeys.has("pcp2025")}
                 >
                   <EditableInput
+                    label={programColumnLabel(record.program, "pcp2025", "PCP 2025")}
                     value={record.pcp_2025 ?? ""}
                     placeholder={`No ${programColumnLabel(record.program, "pcp2025", "PCP 2025")}`}
                     canEdit={capabilities.canEditFields}
@@ -5175,17 +5264,18 @@ function EnrollmentDrawer({
                     invalid={isInvalid("pcp2025")}
                     onRejectEmpty={() => markInvalid("pcp2025")}
                     onEditStart={() => clearInvalid("pcp2025")}
-                    onSave={async (value) => { await onPatch({ pcp_2025: value }); }}
+                    onSave={(value) => onPatch({ pcp_2025: value })}
                   />
                 </FieldBlock>
               ) : null}
 
               {showPcp2026 ? (
-                <FieldBlock
+                <FieldBlock className={phoneMoreFieldClass}
                   label={columnByKey.get("pcp2026")?.label ?? "PCP 2026"}
                   required={requiredColumnKeys.has("pcp2026")}
                 >
                   <EditableInput
+                    label={columnByKey.get("pcp2026")?.label ?? "PCP 2026"}
                     value={record.pcp_2026 ?? ""}
                     placeholder="No PCP 2026"
                     canEdit={capabilities.canEditFields}
@@ -5194,13 +5284,13 @@ function EnrollmentDrawer({
                     invalid={isInvalid("pcp2026")}
                     onRejectEmpty={() => markInvalid("pcp2026")}
                     onEditStart={() => clearInvalid("pcp2026")}
-                    onSave={async (value) => { await onPatch({ pcp_2026: value }); }}
+                    onSave={(value) => onPatch({ pcp_2026: value })}
                   />
                 </FieldBlock>
               ) : null}
 
               {visibleDetailColumns.map((column) => (
-                <FieldBlock key={column.id} label={column.label} required={column.required}>
+                <FieldBlock className={phoneMoreFieldClass} key={column.id} label={column.label} required={column.required}>
                   <EnrollmentDetailCustomFieldControl
                     column={column}
                     value={record.custom_values?.[column.key]}
@@ -5217,7 +5307,7 @@ function EnrollmentDrawer({
               ))}
 
               {showQc ? (
-                <FieldBlock label={columnByKey.get("qc")?.label ?? "Complete"}>
+                <FieldBlock className={phoneMoreFieldClass} label={columnByKey.get("qc")?.label ?? "Complete"}>
                   <EnrollmentQCPanel
                     record={record}
                     stage={stage}
@@ -5369,6 +5459,9 @@ function NewEnrollmentDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [invalidKeys, setInvalidKeys] = useState<ReadonlySet<string>>(new Set());
+  // Điện thoại: chỉ hỏi người phụ trách + Stage/Due; Plan, PCP và cột tuỳ chỉnh
+  // gập sau "More details". Ô bắt buộc báo lỗi thì tự mở ra.
+  const [showMoreFields, setShowMoreFields] = useState(false);
   const customOptionsByColumnId = useMemo(() => {
     const result = new Map<string, TableColumnOption[]>();
     for (const option of tableColumnOptions) {
@@ -5542,6 +5635,8 @@ function NewEnrollmentDialog({
     }
   }
 
+  const phoneMoreSectionClass = showMoreFields || invalidKeys.size > 0 ? "" : "max-md:!hidden";
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#091e42]/40 p-4 sm:p-6">
       <div className="flex max-h-[calc(100vh-3rem)] w-full max-w-5xl flex-col overflow-hidden rounded-lg bg-white shadow-[0_16px_48px_rgba(9,30,66,0.32)]">
@@ -5549,7 +5644,7 @@ function NewEnrollmentDialog({
           <div className="flex items-center justify-between gap-4">
             <div>
               <h2 className="text-xl font-semibold text-[#172b4d]">New enrollment</h2>
-              <p className="mt-1 text-sm text-[#626f86]">
+              <p className="mt-1 text-sm text-[#626f86] max-md:hidden">
                 Capture the client first, then set ownership and enrollment details.
               </p>
               {error ? (
@@ -5614,7 +5709,7 @@ function NewEnrollmentDialog({
                   onChange={(event) => update("description", event.target.value)}
                   placeholder="Add context, notes, missing items, or next steps..."
                   rows={13}
-                  className={`${CREATE_DESCRIPTION_CLASS} ${isInvalid("description") ? INVALID_RING_CLASS : ""}`}
+                  className={`${CREATE_DESCRIPTION_CLASS} ${isInvalid("description") ? INVALID_RING_CLASS : ""} max-md:!h-28 max-md:!min-h-0`}
                 />
               </label>
 
@@ -5719,8 +5814,20 @@ function NewEnrollmentDialog({
                 </CreatePropertySection>
               ) : null}
 
+              {showPlanSection || showPcpSection || customColumns.length > 0 ? (
+                <button
+                  type="button"
+                  aria-expanded={showMoreFields}
+                  onClick={() => setShowMoreFields((current) => !current)}
+                  className="order-2 inline-flex h-11 items-center justify-center gap-1.5 rounded-lg border-2 border-dashed border-[#dfe1e6] bg-white text-sm font-semibold text-[#44546f] active:bg-[#f4f5f7] md:hidden"
+                >
+                  {showMoreFields ? "Fewer details" : "More details"}
+                  <ChevronDown className={`h-4 w-4 transition ${showMoreFields ? "rotate-180" : ""}`} />
+                </button>
+              ) : null}
+
               {showPlanSection ? (
-                <CreatePropertySection className="order-3 !border-t !pt-4">
+                <CreatePropertySection className={`order-3 !border-t !pt-4 ${phoneMoreSectionClass}`}>
                   {showPayment ? (
                     <CreatePropertyField
                       label={columnByKey.get("payment")?.label ?? "Payment"}
@@ -5869,7 +5976,7 @@ function NewEnrollmentDialog({
               ) : null}
 
               {showPcpSection ? (
-                <CreatePropertySection className="order-4 !border-t !pt-4">
+                <CreatePropertySection className={`order-4 !border-t !pt-4 ${phoneMoreSectionClass}`}>
                   {showPcp2025 ? (
                     <CreatePropertyInput
                       label={
@@ -5898,7 +6005,7 @@ function NewEnrollmentDialog({
               ) : null}
 
               {customColumns.length > 0 ? (
-                <CreatePropertySection className="order-5 !border-t !pt-4">
+                <CreatePropertySection className={`order-5 !border-t !pt-4 ${phoneMoreSectionClass}`}>
                   {customColumns.map((column) => (
                     <CreateEnrollmentCustomField
                       key={column.id}
@@ -6082,6 +6189,7 @@ function CreateEnrollmentOptionMenu({
 
 function EditableInput({
   value,
+  label,
   placeholder,
   className = `${INPUT_CLASS} h-9 px-2 py-1.5 font-semibold`,
   canEdit = true,
@@ -6092,6 +6200,8 @@ function EditableInput({
   onSave,
 }: {
   value: string;
+  /** Heading of the phone editor. */
+  label?: string;
   placeholder: string;
   className?: string;
   canEdit?: boolean;
@@ -6099,12 +6209,30 @@ function EditableInput({
   invalid?: boolean;
   onRejectEmpty?: () => void;
   onEditStart?: () => void;
-  onSave: (value: string | null) => Promise<void>;
+  /** Desktop ignores the result; the phone editor stays open on `false`. */
+  onSave: (value: string | null) => Promise<boolean | void>;
 }) {
   // revertNonce forces a remount (fresh defaultValue) when a required field
   // gets blurred empty — the input is uncontrolled, so without this the DOM
   // would keep showing what the user typed even though we refuse to save it.
   const [revertNonce, setRevertNonce] = useState(0);
+  const isPhone = useIsPhone();
+  if (isPhone) {
+    return (
+      <PhoneEditableText
+        value={value}
+        label={label ?? placeholder}
+        placeholder={placeholder}
+        canEdit={canEdit}
+        required={required}
+        invalid={invalid}
+        onSave={(next) => {
+          onEditStart?.();
+          return onSave(next);
+        }}
+      />
+    );
+  }
   return (
     <input
       key={`${value}-${revertNonce}`}
@@ -6129,16 +6257,20 @@ function EditableInput({
 
 function EditableTextarea({
   value,
+  label,
   placeholder,
   className = COMPACT_DESCRIPTION_CLASS,
   canEdit = true,
   onSave,
 }: {
   value: string;
+  /** Heading of the phone editor. */
+  label?: string;
   placeholder: string;
   className?: string;
   canEdit?: boolean;
-  onSave: (value: string | null) => Promise<void>;
+  /** Desktop ignores the result; the phone editor stays open on `false`. */
+  onSave: (value: string | null) => Promise<boolean | void>;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -6153,6 +6285,20 @@ function EditableTextarea({
       textarea.style.overflowY = "hidden";
     }
   }, [expanded, value]);
+  const isPhone = useIsPhone();
+
+  if (isPhone) {
+    return (
+      <PhoneEditableText
+        value={value}
+        label={label ?? placeholder}
+        placeholder={placeholder}
+        multiline
+        canEdit={canEdit}
+        onSave={onSave}
+      />
+    );
+  }
 
   return (
     <div className="space-y-1">
@@ -6389,6 +6535,8 @@ function DrawerTab({
     </button>
   );
 }
+
+const PHONE_KEY_FIELD_CLASS = "max-md:order-1";
 
 function FieldBlock({
   label,

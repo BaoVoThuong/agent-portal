@@ -42,6 +42,13 @@ import {
 } from "@/lib/collaboration/comment-pagination";
 import { taskDisplayKey } from "@/lib/tasks/sorting";
 import { CommentThread } from "./CommentThread";
+import { PhoneEditableText } from "../../_shared/PhoneEditableText";
+import {
+  PHONE_CLOSE_BUTTON_CLASS,
+  PHONE_FULLSCREEN_DIALOG_CLASS,
+  PhonePaneTab,
+} from "../../_shared/phone-ui";
+import { useIsPhone } from "@/lib/use-is-phone";
 import { ActivityFeed } from "./ActivityFeed";
 import { OverdueLog } from "./OverdueLog";
 import { StageTimeBreakdown } from "./StageTimeBreakdown";
@@ -170,7 +177,7 @@ export function TaskDetailDrawer({
   canViewNonCommentDetail: boolean;
   highlightCommentId?: string | null;
   onClose: () => void;
-  onPatch: (patch: Record<string, unknown>) => Promise<void>;
+  onPatch: (patch: Record<string, unknown>) => Promise<boolean | void>;
   onReviewDone: (reviewed: boolean) => void;
   onAssigneeChange: (email: string, assigned: boolean) => void;
   onDelete: () => Promise<void>;
@@ -199,6 +206,12 @@ export function TaskDetailDrawer({
   const [detailLiveStatus, setDetailLiveStatus] =
     useState<TaskLiveStatus>("connecting");
   const [tab, setTab] = useState<DetailTab>("comments");
+  // Điện thoại: thông tin và trao đổi là hai tab riêng. Mở từ chuông/mention thì
+  // vào thẳng Comments.
+  const isPhone = useIsPhone();
+  const [phonePane, setPhonePane] = useState<"details" | "discussion">(() =>
+    highlightCommentId ? "discussion" : "details",
+  );
   const [attachmentPreview, setAttachmentPreview] = useState<AttachmentPreview | null>(null);
   // React.useId() is stable for hydration, but it is not unique across tabs:
   // two separately loaded accounts can receive the same deterministic id and
@@ -694,10 +707,10 @@ export function TaskDetailDrawer({
       <div
         role="dialog"
         aria-modal="true"
-        className="flex h-[calc(100dvh-5rem)] max-h-[760px] w-full max-w-[1160px] flex-col overflow-hidden rounded-xl bg-white shadow-2xl"
+        className={`flex h-[calc(100dvh-5rem)] max-h-[760px] w-full max-w-[1160px] flex-col overflow-hidden rounded-xl bg-white shadow-2xl ${PHONE_FULLSCREEN_DIALOG_CLASS}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <header className="flex items-center justify-between border-b border-[#dfe1e6] px-4 py-2.5">
+        <header className="flex items-center justify-between border-b border-[#dfe1e6] px-4 py-2.5 max-md:py-0 max-md:pl-4 max-md:pr-1">
           <span className="font-mono text-sm font-bold text-[#97a0af]">
             {taskDisplayKey(task.display_number)}
           </span>
@@ -705,17 +718,56 @@ export function TaskDetailDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="rounded p-1.5 text-[#42526e] transition hover:bg-[#f4f5f7]"
+            className={`rounded p-1.5 text-[#42526e] transition hover:bg-[#f4f5f7] ${PHONE_CLOSE_BUTTON_CLASS}`}
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4 max-md:h-5 max-md:w-5" />
           </button>
         </header>
 
+        <nav aria-label="Task sections" className="flex shrink-0 border-b border-[#dfe1e6] px-2 md:hidden">
+          <PhonePaneTab
+            label="Details"
+            active={phonePane === "details"}
+            onClick={() => setPhonePane("details")}
+          />
+          <PhonePaneTab
+            label="Comments"
+            count={detail?.metadata?.comment_count ?? task.comment_count ?? 0}
+            active={phonePane === "discussion" && tab === "comments"}
+            onClick={() => {
+              setPhonePane("discussion");
+              setTab("comments");
+            }}
+          />
+          {canViewNonCommentDetail ? (
+            <>
+              <PhonePaneTab
+                label="Activity"
+                count={detail?.activity.length ?? 0}
+                active={phonePane === "discussion" && tab === "activity"}
+                onClick={() => {
+                  setPhonePane("discussion");
+                  setTab("activity");
+                }}
+              />
+              <PhonePaneTab
+                label="Overdue"
+                count={overdueLog.length}
+                active={phonePane === "discussion" && tab === "overdue"}
+                onClick={() => {
+                  setPhonePane("discussion");
+                  setTab("overdue");
+                }}
+              />
+            </>
+          ) : null}
+        </nav>
+
         {/* Desktop uses a 6:4 split: task information on the left, and a wide,
             independently scrolling discussion rail on the right. */}
-        <div className="flex-1 overflow-y-auto xl:overflow-hidden">
-          <div className="grid min-h-full grid-cols-1 xl:h-full xl:grid-cols-[minmax(0,3fr)_minmax(440px,2fr)]">
-            <main className="flex min-w-0 flex-col gap-2.5 p-4 xl:min-h-0 xl:overflow-y-auto">
+        <div className={`flex-1 overflow-y-auto xl:overflow-hidden ${phonePane === "discussion" ? "max-md:overflow-hidden" : ""}`}>
+          <div className={`grid min-h-full grid-cols-1 xl:h-full xl:grid-cols-[minmax(0,3fr)_minmax(440px,2fr)] ${phonePane === "discussion" ? "max-md:flex max-md:h-full max-md:flex-col" : ""}`}>
+            <main className={`flex min-w-0 flex-col gap-2.5 p-4 xl:min-h-0 xl:overflow-y-auto ${phonePane === "discussion" ? "max-md:hidden" : ""}`}>
               {showTitle || showFub ? (
                 <>
                 {showTitle ? (
@@ -724,6 +776,20 @@ export function TaskDetailDrawer({
                       {columnByKey.get("summary")?.label ?? "Client Name"}
                       {requiredColumnKeys.has("summary") ? REQUIRED_MARK : null}
                     </span>
+                    {isPhone ? (
+                      <PhoneEditableText
+                        value={task.title}
+                        label={columnByKey.get("summary")?.label ?? "Client Name"}
+                        placeholder="Client name"
+                        canEdit={canEdit}
+                        required={requiredColumnKeys.has("summary")}
+                        invalid={isInvalid("summary")}
+                        onSave={async (next) => {
+                          clearInvalid("summary");
+                          if (next && next !== task.title) return onPatch({ title: next });
+                        }}
+                      />
+                    ) : (
                     <input
                       value={title}
                       disabled={!canEdit}
@@ -748,6 +814,7 @@ export function TaskDetailDrawer({
                       }}
                       className={`${COMPACT_DETAIL_INPUT_CLASS} ${isInvalid("summary") ? INVALID_RING_CLASS : ""}`}
                     />
+                    )}
                     {hasDraftConflict("summary") ? (
                       <span role="alert" className="text-xs font-semibold text-[#bf2600]">
                         This value changed elsewhere while you were editing. Review before saving.
@@ -763,6 +830,21 @@ export function TaskDetailDrawer({
                       {requiredColumnKeys.has("fub") ? REQUIRED_MARK : null}
                     </span>
                     <div className="flex gap-1.5">
+                      {isPhone ? (
+                        <PhoneEditableText
+                          value={task.fub_link ?? ""}
+                          label={columnByKey.get("fub")?.label ?? "FUB Link"}
+                          placeholder="No FUB link"
+                          inputType="url"
+                          canEdit={canEdit}
+                          required={requiredColumnKeys.has("fub")}
+                          invalid={isInvalid("fub")}
+                          onSave={async (next) => {
+                            clearInvalid("fub");
+                            if ((next ?? "") !== (task.fub_link ?? "")) return onPatch({ fub_link: next });
+                          }}
+                        />
+                      ) : (
                       <input
                         value={fubLink}
                         disabled={!canEdit}
@@ -788,6 +870,7 @@ export function TaskDetailDrawer({
                         placeholder="No FUB link"
                         className={`${COMPACT_DETAIL_INPUT_CLASS} ${isInvalid("fub") ? INVALID_RING_CLASS : ""}`}
                       />
+                      )}
                       {fubHref ? (
                         <a
                           href={fubHref}
@@ -835,6 +918,21 @@ export function TaskDetailDrawer({
                       </button>
                     ) : null}
                   </span>
+                  {isPhone ? (
+                    <PhoneEditableText
+                      value={task.description ?? ""}
+                      label={columnByKey.get("description")?.label ?? "Description"}
+                      placeholder="Add a description…"
+                      multiline
+                      canEdit={canEdit}
+                      required={requiredColumnKeys.has("description")}
+                      invalid={isInvalid("description")}
+                      onSave={async (next) => {
+                        clearInvalid("description");
+                        if ((next ?? "") !== (task.description ?? "")) return onPatch({ description: next ?? "" });
+                      }}
+                    />
+                  ) : (
                   <textarea
                     ref={descriptionRef}
                     value={description}
@@ -866,6 +964,7 @@ export function TaskDetailDrawer({
                     placeholder="Add a description…"
                     className={`${COMPACT_DESCRIPTION_CLASS} ${isInvalid("description") ? INVALID_RING_CLASS : ""}`}
                   />
+                  )}
                   {hasDraftConflict("description") ? (
                     <span role="alert" className="text-xs font-semibold text-[#bf2600]">
                       This value changed elsewhere while you were editing. Review before saving.
@@ -938,9 +1037,9 @@ export function TaskDetailDrawer({
                       optionLabelById={optionLabelById}
                       personLabelByEmail={personLabelByEmail}
                       canEdit={canEditDueDate}
-                      onSave={(next) =>
-                        onPatch({ custom_values: { [dueDateDetailColumn.key]: next } })
-                      }
+                      onSave={async (next) => {
+                        await onPatch({ custom_values: { [dueDateDetailColumn.key]: next } });
+                      }}
                     />
                   </div>
                   ) : null}
@@ -1060,9 +1159,9 @@ export function TaskDetailDrawer({
                       optionLabelById={optionLabelById}
                       personLabelByEmail={personLabelByEmail}
                       canEdit={canEdit}
-                      onSave={(next) =>
-                        onPatch({ custom_values: { [column.key]: next } })
-                      }
+                      onSave={async (next) => {
+                        await onPatch({ custom_values: { [column.key]: next } });
+                      }}
                     />
                   </div>
                   ))}
@@ -1094,9 +1193,13 @@ export function TaskDetailDrawer({
               </section>
             </main>
 
-            <aside className="flex min-h-[34rem] min-w-0 flex-col border-t border-[#dfe1e6] bg-white p-4 xl:min-h-0 xl:overflow-hidden xl:border-l xl:border-t-0">
+            <aside className={`flex min-h-[34rem] min-w-0 flex-col border-t border-[#dfe1e6] bg-white p-4 xl:min-h-0 xl:overflow-hidden xl:border-l xl:border-t-0 ${
+              phonePane === "details"
+                ? "max-md:hidden"
+                : "max-md:min-h-0 max-md:flex-1 max-md:border-t-0 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+            }`}>
               <section className="flex min-h-0 flex-1 flex-col gap-3">
-                <div className="flex shrink-0 flex-wrap items-center gap-5 border-b border-[#dfe1e6]">
+                <div className="flex shrink-0 flex-wrap items-center gap-5 border-b border-[#dfe1e6] max-md:hidden">
                   <DetailTabButton
                     label="Comments"
                     count={detail?.metadata?.comment_count ?? task.comment_count ?? 0}

@@ -857,7 +857,16 @@ export function NotificationBell() {
           )}
         </button>
         {open && (
-          <div className="absolute right-0 z-50 mt-2 w-96 max-w-[calc(100vw-2rem)] overflow-hidden max-md:fixed max-md:inset-x-2 max-md:top-14 max-md:mt-0 max-md:w-auto max-md:max-w-none rounded-xl border border-slate-200 bg-white shadow-xl">
+          /* Điện thoại: lớp tối phía sau — chạm ra ngoài chỉ đóng chuông,
+             không bấm nhầm vào thẻ bên dưới. Nằm trong ref nên tự đóng bằng onClick. */
+          <div
+            aria-hidden="true"
+            onClick={() => setOpen(false)}
+            className="fixed inset-x-0 bottom-0 top-14 z-40 bg-[#091e42]/40 md:hidden"
+          />
+        )}
+        {open && (
+          <div className="absolute right-0 z-50 mt-2 w-96 max-w-[calc(100vw-2rem)] overflow-hidden max-md:fixed max-md:inset-x-2 max-md:top-14 max-md:mt-0 max-md:flex max-md:max-h-[calc(100dvh-4rem)] max-md:w-auto max-md:max-w-none max-md:flex-col rounded-xl border border-slate-200 bg-white shadow-xl">
             <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-3 py-2">
               <div>
                 <p className="text-xs font-semibold text-slate-600">Notifications</p>
@@ -869,7 +878,7 @@ export function NotificationBell() {
                 <button
                   type="button"
                   onClick={() => void markAllRead()}
-                  className="shrink-0 rounded px-2 py-1 text-xs font-semibold text-[#0c66e4] transition hover:bg-[#e9f2ff]"
+                  className="shrink-0 rounded px-2 py-1 text-xs font-semibold text-[#0c66e4] transition hover:bg-[#e9f2ff] max-md:py-2.5"
                 >
                   Mark all read
                 </button>
@@ -889,7 +898,7 @@ export function NotificationBell() {
                   role="tab"
                   aria-selected={tab === value}
                   onClick={() => selectTab(value)}
-                  className={`-mb-px flex items-center gap-1.5 border-b-2 py-2 text-xs font-semibold transition ${
+                  className={`-mb-px flex items-center gap-1.5 border-b-2 py-2 text-xs font-semibold transition max-md:py-3 max-md:text-sm ${
                     tab === value
                       ? "border-[#0c66e4] text-[#0c66e4]"
                       : "border-transparent text-slate-500 hover:text-slate-800"
@@ -904,7 +913,7 @@ export function NotificationBell() {
                 </button>
               ))}
             </div>
-            <div className="max-h-80 overflow-y-auto">
+            <div className="max-h-80 overflow-y-auto max-md:max-h-none max-md:min-h-0 max-md:flex-1">
               {visibleItems.length === 0 ? (
                 <p className="px-3 py-6 text-center text-xs text-slate-400">
                   {firstPageLoading

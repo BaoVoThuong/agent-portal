@@ -2084,7 +2084,7 @@ function CommentItem({
                     <button
                       type="button"
                       onClick={onReply}
-                      className="rounded px-1 py-0.5 transition hover:bg-[#f4f5f7] hover:text-[#0c66e4]"
+                      className="rounded px-1 py-0.5 transition hover:bg-[#f4f5f7] hover:text-[#0c66e4] max-md:min-h-9 max-md:px-2"
                     >
                       Reply
                     </button>
@@ -2099,7 +2099,7 @@ function CommentItem({
                       onClick={toggleReact}
                       aria-haspopup="dialog"
                       aria-expanded={reactOpen}
-                      className="rounded px-1 py-0.5 transition hover:bg-[#f4f5f7] hover:text-[#0c66e4]"
+                      className="rounded px-1 py-0.5 transition hover:bg-[#f4f5f7] hover:text-[#0c66e4] max-md:min-h-9 max-md:px-2"
                     >
                       React
                     </button>
@@ -2146,7 +2146,7 @@ function CommentItem({
               onClick={toggle}
               aria-label="Comment actions"
               aria-expanded={isOpen}
-              className="flex h-7 w-7 items-center justify-center rounded border border-transparent text-[#6b778c] transition hover:border-[#dfe1e6] hover:bg-[#f4f5f7] hover:text-[#172b4d]"
+              className="flex h-7 w-7 items-center justify-center rounded border border-transparent text-[#6b778c] transition hover:border-[#dfe1e6] hover:bg-[#f4f5f7] hover:text-[#172b4d] max-md:h-10 max-md:w-10"
             >
               <MoreHorizontal className="h-4 w-4" />
             </button>
@@ -2836,7 +2836,7 @@ function Composer({
           }}
           placeholder={placeholder}
           rows={1}
-          className="block min-h-[2.25rem] w-full resize-y bg-white px-3 py-2 text-sm leading-5 text-[#172b4d] outline-none placeholder:text-[#7a869a]"
+          className="block min-h-[2.25rem] w-full resize-y max-md:min-h-14 bg-white px-3 py-2 text-sm leading-5 text-[#172b4d] outline-none placeholder:text-[#7a869a]"
         />
 
         {query !== null && mentionPosition ? (
@@ -2908,7 +2908,7 @@ function Composer({
                 onClick={() => fileRef.current?.click()}
                 aria-label="Attach files"
                 title="Attach files"
-                className="inline-flex h-7 items-center gap-1.5 rounded px-2 text-xs font-semibold text-[#44546f] transition hover:bg-[#ebecf0] hover:text-[#172b4d]"
+                className="inline-flex h-7 items-center gap-1.5 rounded px-2 text-xs font-semibold text-[#44546f] transition hover:bg-[#ebecf0] hover:text-[#172b4d] max-md:h-10 max-md:min-w-10 max-md:justify-center"
               >
                 <Paperclip className="h-4 w-4" />
               </button>
@@ -2921,7 +2921,7 @@ function Composer({
               title="Insert emoji"
               aria-haspopup="dialog"
               aria-expanded={emojiOpen}
-              className="inline-flex h-7 items-center gap-1.5 rounded px-2 text-xs font-semibold text-[#44546f] transition hover:bg-[#ebecf0] hover:text-[#172b4d]"
+              className="inline-flex h-7 items-center gap-1.5 rounded px-2 text-xs font-semibold text-[#44546f] transition hover:bg-[#ebecf0] hover:text-[#172b4d] max-md:h-10 max-md:min-w-10 max-md:justify-center"
             >
               <Smile className="h-4 w-4" />
             </button>
@@ -2947,7 +2947,7 @@ function Composer({
               <button
                 type="button"
                 onClick={cancel}
-                className="h-7 rounded px-2 text-xs font-semibold text-[#44546f] transition hover:bg-[#ebecf0] hover:text-[#172b4d]"
+                className="h-7 rounded px-2 text-xs font-semibold text-[#44546f] transition hover:bg-[#ebecf0] hover:text-[#172b4d] max-md:h-10 max-md:px-3"
               >
                 {alwaysOpen ? "Clear" : "Cancel"}
               </button>
@@ -2956,7 +2956,7 @@ function Composer({
               type="button"
               onClick={submit}
               disabled={submitting || (!text.trim() && files.length === 0)}
-              className="inline-flex h-7 items-center gap-1.5 rounded bg-[#0c66e4] px-3 text-xs font-semibold text-white shadow-sm transition hover:bg-[#0055cc] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-7 items-center gap-1.5 rounded bg-[#0c66e4] px-3 text-xs font-semibold max-md:h-10 max-md:px-4 max-md:text-sm text-white shadow-sm transition hover:bg-[#0055cc] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Send className="h-3.5 w-3.5" /> {submitting ? "Sending..." : "Send"}
             </button>

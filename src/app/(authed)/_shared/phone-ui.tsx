@@ -53,6 +53,11 @@ export function PhoneMoreActions({ children }: { children: ReactNode }) {
 
 export type PhoneCardField = { label: string; value: ReactNode };
 
+function isEmptyCardValue(value: ReactNode): boolean {
+  if (value === null || value === undefined || value === false) return true;
+  return typeof value === "string" && (value.trim() === "" || value.trim() === "—");
+}
+
 /** One row of a list on a phone: the identifier, what it is, its state, then who and when. */
 export function PhoneCard({
   recordKey,
@@ -75,6 +80,8 @@ export function PhoneCard({
   leading?: ReactNode;
   actions?: ReactNode;
 }) {
+  // Ô trống ("—") chỉ tốn chỗ: thẻ cao ~155px nên một màn chỉ thấy 2,5 hồ sơ.
+  const shownFields = fields.filter((field) => !isEmptyCardValue(field.value));
   return (
     <div
       role="button"
@@ -105,9 +112,9 @@ export function PhoneCard({
         <div className="mt-1 line-clamp-2 break-words text-[15px] font-semibold leading-snug text-[#172b4d]">
           {title}
         </div>
-        {fields.length > 0 ? (
-          <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5">
-            {fields.map((field) => (
+        {shownFields.length > 0 ? (
+          <dl className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1">
+            {shownFields.map((field) => (
               <div key={field.label} className="min-w-0">
                 <dt className="text-[11px] font-bold uppercase tracking-wide text-[#6b778c]">{field.label}</dt>
                 <dd className="truncate text-[13px] text-[#172b4d]">{field.value}</dd>
@@ -172,11 +179,60 @@ export function PhoneCardList<T>({
   }, [canGrow, limit, items.length, onEndReached]);
 
   return (
-    <ul className="flex flex-col gap-2">
+    // Điện thoại xoay ngang (rộng ≥ 600px): 2 cột, để một màn thấy được nhiều thẻ hơn.
+    <ul className="grid grid-cols-1 gap-2 min-[600px]:grid-cols-2 [&>li>*]:h-full">
       {shown.map((item) => (
         <li key={getKey(item)}>{renderItem(item)}</li>
       ))}
-      {canGrow ? <li ref={sentinelRef} aria-hidden="true" className="h-2" /> : null}
+      {canGrow ? <li ref={sentinelRef} aria-hidden="true" className="col-span-full h-2" /> : null}
     </ul>
   );
 }
+
+/**
+ * One tab of a record's phone view (Details / Comments / Activity). A record on
+ * a phone used to be one column four screens long, with the comments under all
+ * of its fields; the tabs put each part one tap away.
+ */
+export function PhonePaneTab({
+  label,
+  count,
+  active,
+  onClick,
+}: {
+  label: string;
+  count?: number;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-current={active ? "page" : undefined}
+      className={`-mb-px inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap border-b-2 px-1 text-[13px] font-semibold min-[360px]:gap-1.5 min-[360px]:text-sm ${
+        active ? "border-[#0c66e4] text-[#0c66e4]" : "border-transparent text-[#5e6c84]"
+      }`}
+    >
+      {label}
+      {/* Số 0 không hiện: màn 320px (iPhone SE) đủ chỗ cho 4 tab. */}
+      {typeof count === "number" && count > 0 ? (
+        <span
+          className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+            active ? "bg-[#e9f2ff] text-[#0c66e4]" : "bg-[#f1f2f4] text-[#626f86]"
+          }`}
+        >
+          {count}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+/** Classes that make a record dialog fill the phone screen instead of the 94% sheet. */
+export const PHONE_FULLSCREEN_DIALOG_CLASS =
+  "max-md:!h-dvh max-md:!max-h-none max-md:!rounded-none";
+
+/** A record dialog's close button, sized for a thumb on a phone. */
+export const PHONE_CLOSE_BUTTON_CLASS =
+  "max-md:inline-flex max-md:h-11 max-md:w-11 max-md:items-center max-md:justify-center";

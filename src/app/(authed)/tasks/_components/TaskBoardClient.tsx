@@ -1514,11 +1514,13 @@ export function TaskBoardClient({
     }
   }
 
-  function patchTask(id: string, patch: Record<string, unknown>): Promise<void> {
+  // Resolves true only when the server saved the patch; the phone editor keeps
+  // itself open on false, because the error banner sits behind the drawer there.
+  function patchTask(id: string, patch: Record<string, unknown>): Promise<boolean> {
     const before = taskRowsRef.current.get(id) ?? tasks.find((task) => task.id === id) ?? null;
     if (!before) {
       setError("Task is no longer available. Refresh and try again.");
-      return Promise.resolve();
+      return Promise.resolve(false);
     }
 
     const state =
@@ -1621,7 +1623,7 @@ export function TaskBoardClient({
       });
 
     state.tail = operation;
-    return operation;
+    return operation.then(() => committed);
   }
 
   function moveTask(id: string, change: { status: TaskStatus; position: number }) {

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Check, Search, X } from "lucide-react";
+import { useIsPhone } from "@/lib/use-is-phone";
 import {
   filterSearchableChoices,
   initialEnabledChoiceIndex,
@@ -33,6 +34,10 @@ export type SearchableListboxPanelProps = {
     state: SearchableChoiceRenderState
   ) => ReactNode;
 };
+
+// Trên điện thoại chỉ hiện ô tìm khi danh sách dài hơn mức này: danh sách ngắn
+// lướt là thấy, mà ô tìm thì bật bàn phím che nửa màn hình.
+const PHONE_SEARCH_MIN_CHOICES = 9;
 
 function choiceDomId(listboxId: string, value: string): string {
   return `${listboxId}-option-${encodeURIComponent(value)}`;
@@ -82,9 +87,14 @@ export function SearchableListboxPanel({
           multi ? selectedValues[0] : selectedValue ?? undefined
         );
 
+  const isPhone = useIsPhone();
+  const showSearch = !isPhone || choices.length + pinnedChoices.length >= PHONE_SEARCH_MIN_CHOICES;
+
+  // Điện thoại: không tự focus ô tìm — focus là bàn phím bật lên che danh sách.
   useEffect(() => {
+    if (isPhone) return;
     searchInputRef.current?.focus();
-  }, []);
+  }, [isPhone]);
 
   const selectedSet = useMemo(() => new Set(selectedValues), [selectedValues]);
 
@@ -165,7 +175,7 @@ export function SearchableListboxPanel({
         onClick={() => {
           if (!choice.disabled) onSelect(choice.value);
         }}
-        className={`flex w-full items-center gap-3 rounded px-2.5 py-2 text-left text-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${
+        className={`flex w-full items-center gap-3 rounded px-2.5 py-2 text-left text-sm transition max-md:min-h-11 max-md:text-[15px] disabled:cursor-not-allowed disabled:opacity-50 ${
           active
             ? "bg-[#f4f5f7] text-[#172b4d]"
             : selected
@@ -184,13 +194,31 @@ export function SearchableListboxPanel({
       ? choiceDomId(listboxId, activeChoice.value)
       : undefined;
 
-  return (
+  const panel = (
     <div
       ref={menuRef}
-      style={menuStyle}
-      className={`z-[120] flex min-w-[16rem] flex-col overflow-hidden rounded border border-[#dfe1e6] bg-white p-2 shadow-[0_8px_24px_rgba(9,30,66,0.18)] ${className}`}
+      style={isPhone ? undefined : menuStyle}
+      className={
+        isPhone
+          ? // Điện thoại: sheet trượt từ đáy, đủ rộng, chạm được bằng ngón cái.
+            "fixed inset-x-0 bottom-0 z-[120] flex max-h-[75dvh] flex-col overflow-hidden rounded-t-2xl bg-white px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_rgba(9,30,66,0.18)]"
+          : `z-[120] flex min-w-[16rem] flex-col overflow-hidden rounded border border-[#dfe1e6] bg-white p-2 shadow-[0_8px_24px_rgba(9,30,66,0.18)] ${className}`
+      }
     >
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-[#ebecf0] px-1">
+      {isPhone ? (
+        <div className="flex h-11 shrink-0 items-center justify-between gap-2 pl-1">
+          <span className="min-w-0 truncate text-[15px] font-semibold text-[#172b4d]">{ariaLabel}</span>
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={onTabExit}
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#44546f] active:bg-[#f4f5f7]"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+      <div className={`${showSearch ? "flex" : "hidden"} h-9 shrink-0 items-center gap-2 border-b border-[#ebecf0] px-1 max-md:h-11`}>
         <Search className="h-4 w-4 shrink-0 text-[#7a869a]" aria-hidden="true" />
         <input
           ref={searchInputRef}
@@ -250,5 +278,18 @@ export function SearchableListboxPanel({
         </div>
       </div>
     </div>
+  );
+
+  if (!isPhone) return panel;
+  return (
+    <>
+      {/* Chạm nền là đóng: useAnchoredMenu đóng menu khi pointerdown ngoài menu. */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 z-[119] bg-[#091e42]/40"
+        onClick={(event) => event.stopPropagation()}
+      />
+      {panel}
+    </>
   );
 }

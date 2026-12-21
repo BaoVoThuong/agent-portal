@@ -8,6 +8,8 @@ import { formatEmailAsName } from "@/lib/tasks/people";
 import { normalizeOptionSearchText } from "@/lib/ui/option-search";
 import { AvatarStack, Initials } from "./board-ui";
 import { useAnchoredMenu } from "./use-anchored-menu";
+import { AnchoredMenuSurface } from "../../_shared/AnchoredMenuSurface";
+import { useIsPhone } from "@/lib/use-is-phone";
 
 // Shared field chrome for single- and multi-assignee controls. Enrollment
 // reuses this exact class so the same person-valued field has one visual
@@ -91,10 +93,12 @@ export function TaskAssigneeDropdown({
 
       {isOpen
         ? createPortal(
-            <div
-              ref={menuRef}
-              style={menuStyle}
+            <AnchoredMenuSurface
+              menuRef={menuRef}
+              menuStyle={menuStyle}
               className="z-[120] min-w-[18rem] rounded border border-[#dfe1e6] bg-white p-1 shadow-[0_8px_24px_rgba(9,30,66,0.18)]"
+              title={listLabel ?? "People"}
+              onClose={closeMenuForTab}
             >
               <TaskAssigneePicker
                 assignees={assignees}
@@ -109,7 +113,7 @@ export function TaskAssigneeDropdown({
                 searchPlaceholder={searchPlaceholder}
                 listLabel={listLabel}
               />
-            </div>,
+            </AnchoredMenuSurface>,
             document.body
           )
         : null}
@@ -143,6 +147,7 @@ export function TaskAssigneePicker({
   listLabel?: string;
 }) {
   const listboxId = useId();
+  const isPhone = useIsPhone();
   const [query, setQuery] = useState("");
   const selected = useMemo(() => new Set(selectedEmails), [selectedEmails]);
   const peopleByEmail = useMemo(
@@ -185,7 +190,7 @@ export function TaskAssigneePicker({
                   key={assignee.email}
                   type="button"
                   onClick={() => onToggle(assignee.email, false)}
-                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition bg-[#e9f2ff] text-[#0c66e4] hover:bg-[#deebff]"
+                  className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition max-md:min-h-11 bg-[#e9f2ff] text-[#0c66e4] hover:bg-[#deebff]"
                 >
                   <Initials email={assignee.email} label={label} />
                   <span className="min-w-0 flex-1 truncate font-semibold">{label}</span>
@@ -201,11 +206,11 @@ export function TaskAssigneePicker({
         )}
       </div>
 
-      <label className="flex h-9 items-center gap-2 border-b border-[#ebecf0] px-2">
+      <label className="flex h-9 items-center gap-2 border-b border-[#ebecf0] px-2 max-md:h-11">
         <Search className="h-4 w-4 shrink-0 text-[#7a869a]" />
         <input
           value={query}
-          autoFocus={autoFocus}
+          autoFocus={autoFocus && !isPhone}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Tab") onTabExit?.();
@@ -223,7 +228,7 @@ export function TaskAssigneePicker({
         id={listboxId}
         role="listbox"
         aria-label={listLabel}
-        className={`overflow-auto p-1 ${listClassName}`}
+        className={`overflow-auto p-1 ${listClassName} max-md:max-h-none`}
       >
         {people.map((assignee) => {
           const checked = selected.has(assignee.email);
@@ -235,7 +240,7 @@ export function TaskAssigneePicker({
               type="button"
               aria-pressed={checked}
               onClick={() => onToggle(assignee.email, !checked)}
-              className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition ${
+              className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm transition max-md:min-h-11 ${
                 checked
                   ? "bg-[#e9f2ff] text-[#0c66e4]"
                   : "text-[#172b4d] hover:bg-[#f4f5f7]"
@@ -366,10 +371,12 @@ export function TaskAssigneeMenu({
       </button>
       {isOpen
         ? createPortal(
-            <div
-              ref={menuRef}
-              style={menuStyle}
+            <AnchoredMenuSurface
+              menuRef={menuRef}
+              menuStyle={menuStyle}
               className="z-[100] min-w-[18rem] rounded border border-[#dfe1e6] bg-white p-1 shadow-[0_8px_24px_rgba(9,30,66,0.18)]"
+              title={listLabel ?? "People"}
+              onClose={closeMenuForTab}
             >
               <TaskAssigneePicker
                 assignees={assignees}
@@ -384,7 +391,7 @@ export function TaskAssigneeMenu({
                 searchPlaceholder={searchPlaceholder}
                 listLabel={listLabel}
               />
-            </div>,
+            </AnchoredMenuSurface>,
             document.body
           )
         : null}

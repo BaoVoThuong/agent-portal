@@ -7,6 +7,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
+import { isPhoneViewport } from "@/lib/use-is-phone";
 
 export type AnchoredMenuCloseOptions = {
   restoreFocus?: boolean;
@@ -134,6 +135,10 @@ export function useAnchoredMenu({
       if (event.target instanceof Node && menuRef.current?.contains(event.target)) {
         return;
       }
+      // Điện thoại: menu là sheet dính đáy, không bám theo nút nên không bị lệch
+      // khi trang cuộn. Bàn phím bật lên (gõ ô tìm) làm trang cuộn và đổi kích
+      // thước — đóng ở đây là sheet biến mất đúng lúc người dùng định gõ.
+      if (isPhoneViewport()) return;
       setIsOpen(false);
     }
 

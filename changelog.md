@@ -6,6 +6,16 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-20 — Giao diện điện thoại: xoay ngang, sửa ô chữ bằng nút Save, vào thẳng danh sách
+
+- **Thế nào là điện thoại:** màn rộng < 768px, **hoặc** màn cảm ứng thấp ≤ 500px (điện thoại xoay ngang). Trước đây chỉ xét chiều rộng nên xoay ngang ra giao diện máy tính. Một điều kiện dùng chung ở 3 chỗ: `PHONE_QUERY` (`lib/use-is-phone.ts`), `@custom-variant md`/`max-md` đầu `globals.css` (mọi class `md:`/`max-md:` tự theo), và các `@media` trong file `.css`. Máy tính (chuột) và iPad không đổi.
+- **Ô chữ trên điện thoại** (Enrollment: Client, FUB, Description, PCP, Due date; Task: Title, FUB, Description): chạm → khung sửa ở đầu màn → bấm **Save** mới lưu; Cancel hoặc chạm ra ngoài là bỏ. Trước đây lưu ngay khi rời ô (dễ lưu nhầm khi bàn phím đóng). Ô bắt buộc để trống thì báo lỗi, không lưu. Lưu thất bại (mất mạng, lỗi server) thì khung sửa **không đóng**, giữ chữ đang gõ và báo "Could not save. Try again." — trên điện thoại banner lỗi của trang bị drawer toàn màn che. Để biết thất bại, `patchTask` (`TaskBoardClient.tsx`) nay trả `true/false` như `patchRecord` của Enrollment; máy tính bỏ qua giá trị này. Máy tính vẫn lưu khi rời ô như cũ.
+- **Drawer Enrollment/Task trên điện thoại:** toàn màn, chia tab Details / Comments / Activity (Task thêm Overdue). Details hiện trước Stage, Due, Payment, Carrier, Consent; các ô còn lại nằm sau nút "More details" (tự mở khi có ô bắt buộc bị thiếu). Form New enrollment trên điện thoại cũng gập phần plan/PCP/cột thêm sau "More details".
+- **Dropdown chọn (stage, option, người) trên điện thoại** mở thành sheet từ đáy, dòng cao 44px; ô tìm kiếm không tự bật bàn phím, chỉ hiện khi có ≥ 9 lựa chọn. Bàn phím làm trang cuộn/đổi cỡ không còn tự đóng sheet.
+- **Vào "/" trên điện thoại** thì chuyển sang danh sách việc chính: có quyền Task (work/manage) → `/enrollment?program=aca`; chỉ có Lead → `/tasks/leads`. Chỉ chuyển một lần mỗi tab (`sessionStorage`), nên vẫn mở lại "/" từ menu được (`_components/PhoneHomeRedirect.tsx`).
+- Thẻ danh sách trên điện thoại ẩn các ô trống; Carrier hiện đủ các hãng của hồ sơ thay vì một hãng. Xoay ngang (rộng ≥ 600px) thì danh sách thẻ chia 2 cột.
+- Chuông thông báo trên điện thoại: khung kéo dài gần hết màn, có lớp tối phía sau; chạm ra ngoài chỉ đóng chuông, không bấm nhầm vào thẻ bên dưới.
+
 ## 2026-12-16 — Task Tracking: dòng "Newly reached Enrolled" dưới bảng stage theo ngày
 
 - Tab Enrollment, bảng stage theo ngày/tuần/tháng có thêm dòng cuối: số hồ sơ **lần đầu** vào một stage tính là đã Enrolled trong kỳ đó. Stage tính là Enrolled dùng đúng `reachedEnrolledStageIds` (ACA/Medicare: số ≥ 6, trừ Terminated) như Enrollment Overview, nên nhảy 3 → 8 cũng tính.

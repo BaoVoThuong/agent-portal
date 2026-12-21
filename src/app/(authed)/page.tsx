@@ -6,6 +6,7 @@ import { requirePermission } from "@/lib/rbac/server";
 import { buildVisibleEntriesFilter } from "@/lib/agent-name";
 import { fetchRegistrationEntries } from "@/lib/registration/queries";
 import EntryGrid from "./customer-registration/health/EntryGrid";
+import { PhoneHomeRedirect } from "./_components/PhoneHomeRedirect";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,8 @@ export default async function Home() {
   const agentOptions = await fetchHealthAgentNames();
 
   return (
-    <div className="px-8 py-8">
+    <div className="px-8 py-8 max-md:px-3 max-md:py-4">
+      <PhoneHomeRedirect permissions={session.user.permissions ?? []} />
       <header className="mb-6">
         <h1 className="text-2xl font-semibold text-[#16233a]">
           Health Enrollment

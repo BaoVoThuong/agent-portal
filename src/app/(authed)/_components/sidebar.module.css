@@ -91,7 +91,7 @@
 
 /* Phone: the fixed 280px column left about 110px for the page, so the menu
    becomes a drawer over the page. */
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) and (max-height: 500px) {
   .sidebar {
     position: fixed;
     top: 0;
