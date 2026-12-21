@@ -31,7 +31,7 @@ import {
   PROVIDER_LIST_LOCKED_COLUMN_KEYS,
   providerColumnWidth,
 } from "@/lib/providers/list-columns";
-import type { ProviderSortDir } from "@/lib/providers/search";
+import { isProviderCheckboxChecked, type ProviderSortDir } from "@/lib/providers/search";
 
 /** Cột siêu dữ liệu: do hệ thống ghi, người dùng chỉ đọc. */
 function isMetaColumn(column: TableColumn): boolean {
@@ -60,9 +60,7 @@ function isProviderTextKey(key: string): key is (typeof PROVIDER_TEXT_FIELDS)[nu
   return (PROVIDER_TEXT_FIELDS as readonly string[]).includes(key);
 }
 
-function isCheckedValue(value: unknown): boolean {
-  return value === true || ["yes", "true", "1", "y"].includes(String(value ?? "").trim().toLowerCase());
-}
+const isCheckedValue = isProviderCheckboxChecked;
 
 export function ProviderTable({
   providers,

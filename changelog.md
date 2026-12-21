@@ -6,6 +6,11 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-21 — Provider List: lọc theo cột checkbox tự thêm (Presidio/First Health)
+
+- Thanh lọc Provider List có thêm một ô cho mỗi cột checkbox admin tự thêm ở Table Configuration (không tính cột hệ thống, không tính cột đã archive), đứng sau Medicare plans. Ô có 3 lựa chọn: All, `<tên cột>: Yes` (đã tick), `<tên cột>: No` (chưa tick, kể cả ô trống). Khang xin để lọc Presidio/First Health.
+- "Đã tick" dùng chung hàm `isProviderCheckboxChecked` (`lib/providers/search.ts`) với dấu tick trên bảng: `true` hoặc chữ "yes/true/1/y" từ Sheet. Bộ lọc nằm trong `ProviderFilters.checkboxes` (khoá = `column.key`), có tính vào số bộ lọc đang bật trên điện thoại.
+
 ## 2026-12-16 — Task Tracking: dòng "Newly reached Enrolled" dưới bảng stage theo ngày
 
 - Tab Enrollment, bảng stage theo ngày/tuần/tháng có thêm dòng cuối: số hồ sơ **lần đầu** vào một stage tính là đã Enrolled trong kỳ đó. Stage tính là Enrolled dùng đúng `reachedEnrolledStageIds` (ACA/Medicare: số ≥ 6, trừ Terminated) như Enrollment Overview, nên nhảy 3 → 8 cũng tính.

@@ -27,6 +27,20 @@ const ADDRESS_OPTIONS = [
   { value: "invalid", label: "Invalid" },
 ];
 
+/**
+ * Ô lọc của một cột checkbox tự thêm. Chưa chọn thì nút hiện tên cột (giá trị
+ * "" không khớp option nào nên TaskSelect hiện placeholder); "All" bỏ lọc.
+ * Nhãn kèm tên cột để nút vẫn đọc được là đang lọc cột nào.
+ */
+const CHECKBOX_FILTER_ALL = "all";
+function checkboxFilterOptions(label: string) {
+  return [
+    { value: CHECKBOX_FILTER_ALL, label: "All" },
+    { value: "checked", label: `${label}: Yes` },
+    { value: "unchecked", label: `${label}: No` },
+  ];
+}
+
 export type ProviderView = "list" | "backlog" | "finder";
 
 function toOptions(values: readonly string[]) {
@@ -45,6 +59,7 @@ export function ProviderToolbar({
   resultCount,
   totalCount,
   settingsSlot,
+  checkboxColumns = [],
 }: {
   views: readonly { key: ProviderView; label: string; count?: number }[];
   view: ProviderView;
@@ -68,13 +83,17 @@ export function ProviderToolbar({
    * hàng lọc này vốn đã tự ẩn ở tab tìm theo địa chỉ nên nút cũng ẩn theo.
    */
   settingsSlot?: ReactNode;
+  /** Cột checkbox tự thêm (vd. Presidio/First Health): mỗi cột một ô lọc Yes/No. */
+  checkboxColumns?: readonly { key: string; label: string }[];
 }) {
   const [phoneFiltersOpen, setPhoneFiltersOpen] = useState(false);
   const isPhone = useIsPhone();
   const activeFilterCount =
     [filters.state, filters.city, filters.specialty, filters.acaPlans, filters.medicarePlans].filter(
       (values) => values.length > 0,
-    ).length + (filters.address === "valid" ? 0 : 1);
+    ).length +
+    (filters.address === "valid" ? 0 : 1) +
+    Object.keys(filters.checkboxes).length;
   return (
     <section className="mt-2 flex min-w-0 flex-col gap-3">
       {/* Theo bố cục CS Tasks: view switcher đứng cố định bên trái search,
@@ -191,6 +210,23 @@ export function ProviderToolbar({
               buttonClassName={FILTER_SELECT_BUTTON_CLASS}
               onValuesChange={(values) => onFilters({ ...filters, medicarePlans: values })}
             />
+
+            {checkboxColumns.map((column) => (
+              <TaskSelect
+                key={column.key}
+                value={filters.checkboxes[column.key] ?? ""}
+                options={checkboxFilterOptions(column.label)}
+                placeholder={column.label}
+                className="w-[12rem] shrink-0"
+                buttonClassName={FILTER_SELECT_BUTTON_CLASS}
+                onChange={(value) => {
+                  const checkboxes = { ...filters.checkboxes };
+                  if (value === "checked" || value === "unchecked") checkboxes[column.key] = value;
+                  else delete checkboxes[column.key];
+                  onFilters({ ...filters, checkboxes });
+                }}
+              />
+            ))}
 
             <TaskSelect
               value={filters.address}

@@ -242,6 +242,16 @@ export function ProviderListClient({
     setSortDir("asc");
   }
 
+  // Cột checkbox admin tự thêm (vd. Presidio/First Health) có ô lọc Yes/No
+  // riêng. Bỏ cột hệ thống: needs_review đã có cách hiển thị ngược riêng.
+  const checkboxFilterColumns = useMemo(
+    () =>
+      layoutColumns
+        .filter((column) => column.type === "checkbox" && !column.is_system && !column.archived_at)
+        .map((column) => ({ key: column.key, label: column.label })),
+    [layoutColumns]
+  );
+
   const visibleColumns = useMemo(
     () => visibleProviderListColumns(layoutColumns, hiddenColumnKeys),
     [layoutColumns, hiddenColumnKeys]
@@ -529,6 +539,7 @@ export function ProviderListClient({
               setVisibleCount(PAGE_SIZE);
             }}
             options={facetOptions}
+            checkboxColumns={checkboxFilterColumns}
             resultCount={rows.length}
             totalCount={providers.length}
             settingsSlot={

@@ -56,6 +56,12 @@ export type ProviderFilters = {
    * một dòng có thể địa chỉ hoàn hảo mà vẫn cần người soát vì lý do khác.
    */
   address: "" | "valid" | "invalid";
+  /**
+   * Lọc theo cột checkbox admin tự thêm ở Table Configuration (vd.
+   * "Presidio/First Health"), khoá là `column.key`. Không có khoá = không lọc
+   * cột đó; nên "xoá bộ lọc" chỉ cần `{}`.
+   */
+  checkboxes: Record<string, "checked" | "unchecked">;
 };
 
 export const EMPTY_PROVIDER_FILTERS: ProviderFilters = {
@@ -67,6 +73,7 @@ export const EMPTY_PROVIDER_FILTERS: ProviderFilters = {
   medicarePlans: [],
   review: "",
   address: "",
+  checkboxes: {},
 };
 
 /**
@@ -104,8 +111,18 @@ export function hasActiveProviderFilters(filters: ProviderFilters): boolean {
     filters.acaPlans.length > 0 ||
     filters.medicarePlans.length > 0 ||
     filters.review !== "" ||
-    filters.address !== ""
+    filters.address !== "" ||
+    Object.keys(filters.checkboxes).length > 0
   );
+}
+
+/**
+ * Ô checkbox được tick chưa. Giá trị lưu trong `custom_values` có thể là
+ * `true` (tick trong portal) hoặc chữ từ Sheet/import ("Yes", "1", "y").
+ * Bảng hiển thị dùng đúng hàm này, nên lọc khớp với dấu tick người ta thấy.
+ */
+export function isProviderCheckboxChecked(value: unknown): boolean {
+  return value === true || ["yes", "true", "1", "y"].includes(String(value ?? "").trim().toLowerCase());
 }
 
 function matchesPlanFilter(rawValue: string | null, selected: string[]): boolean {
@@ -151,6 +168,11 @@ export function applyProviderFilters(
       const usable = isProviderAddressUsable(row);
       if (filters.address === "valid" && !usable) return false;
       if (filters.address === "invalid" && usable) return false;
+    }
+    for (const [key, want] of Object.entries(filters.checkboxes)) {
+      const checked = isProviderCheckboxChecked(row.custom_values?.[key]);
+      if (want === "checked" && !checked) return false;
+      if (want === "unchecked" && checked) return false;
     }
     return true;
   });

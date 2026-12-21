@@ -328,3 +328,33 @@ describe("citiesByState", () => {
     expect(citiesByState(rows)).toEqual({ tx: ["Austin", "Houston"], ca: ["San Jose"] });
   });
 });
+
+describe("applyProviderFilters — cột checkbox tự thêm", () => {
+  const rows = [
+    row({ id: "tick", custom_values: { presidio_first_health: true } }),
+    row({ id: "sheet-yes", custom_values: { presidio_first_health: "Yes" } }),
+    row({ id: "untick", custom_values: { presidio_first_health: false } }),
+    row({ id: "empty", custom_values: {} }),
+  ];
+  const ids = (list: ProviderRow[]) => list.map((item) => item.id);
+
+  it("Yes giữ dòng được tick, kể cả chữ Yes từ Sheet", () => {
+    const result = applyProviderFilters(rows, {
+      ...EMPTY_PROVIDER_FILTERS,
+      checkboxes: { presidio_first_health: "checked" },
+    });
+    expect(ids(result)).toEqual(["tick", "sheet-yes"]);
+  });
+
+  it("No giữ dòng chưa tick, kể cả ô trống", () => {
+    const result = applyProviderFilters(rows, {
+      ...EMPTY_PROVIDER_FILTERS,
+      checkboxes: { presidio_first_health: "unchecked" },
+    });
+    expect(ids(result)).toEqual(["untick", "empty"]);
+  });
+
+  it("không chọn gì thì không lọc", () => {
+    expect(applyProviderFilters(rows, EMPTY_PROVIDER_FILTERS)).toBe(rows);
+  });
+});
