@@ -6,6 +6,13 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-23 — Provider: tự điền toạ độ, không còn phải chạy script tay
+
+- Trước đây toạ độ bác sĩ (Finder dùng để đoán ai gần khách) chỉ có khi có người chạy tay `scripts/geocode-providers.mjs`; bác sĩ thêm/sửa địa chỉ sau lần chạy cuối không có toạ độ. Import file có cột địa chỉ còn xoá toạ độ của MỌI dòng được cập nhật, kể cả khi địa chỉ không đổi (`buildProviderPatch` xoá khi ô địa chỉ có mặt trong lượt ghi).
+- Lớp 1 — điền ngay sau khi lưu (`geocodeProvidersAfterSave` trong `lib/providers/geocode-after-save.ts`, chạy trong `after()` nên người dùng không phải chờ): thêm bác sĩ (cả vào Backlog), sửa ô địa chỉ, Backlog "Update existing" có đổi địa chỉ, Import (tối đa 25 dòng/lượt). Gọi Census; trượt thì lấy tâm ZIP từ ≥ 2 nhà Census cùng ZIP; không có thì để lớp 2.
+- Lớp 2 — job hằng ngày `/api/cron/provider-geocode` lúc 02:30 UTC (`vercel.json`): cùng logic với script (Census cho dòng đổi địa chỉ, rồi lấp tâm ZIP), gồm cả Backlog; tối đa 150 lượt Census hoặc 200 giây mỗi ngày, phần còn lại để hôm sau.
+- Logic một chỗ: `runCoordinateBackfill` và `geocodeProvidersNow` trong `scripts/lib/geocode.mjs`, script tay giờ chỉ gọi lại `runCoordinateBackfill`. Ghi toạ độ chỉ khi `updated_at` chưa đổi kể từ lúc đọc (không đè lượt sửa tay; ghi toạ độ không đổi `updated_at`). Ước lượng tâm ZIP không đổi thì không ghi lại (so sai số 1e-9 độ vì DB làm tròn ~15 chữ số).
+
 ## 2026-12-23 — Provider Finder: không nhập ZIP vẫn tìm đúng bác sĩ gần nhất
 
 - Lỗi: chỉ nhập số nhà + tên đường (không ZIP) thì Finder không biết khách ở đâu, 20 bác sĩ đem đi tính đường là 20 dòng đầu bảng (có nhà cách ~200 dặm). Bác sĩ chưa có toạ độ chỉ giành được 3 suất dự phòng bằng cách trùng ZIP với khách, nên khách ở ZIP bên cạnh không bao giờ thấy họ.

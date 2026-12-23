@@ -21,6 +21,7 @@ import {
   trustedVerifiedStamp,
 } from "@/lib/providers/form";
 import { personLabel } from "@/lib/tasks/people";
+import { geocodeProvidersAfterSave } from "@/lib/providers/geocode-after-save";
 
 export const dynamic = "force-dynamic";
 
@@ -216,6 +217,8 @@ export async function POST(request: Request) {
         }
       });
     }
+    // Cả dòng Backlog: duyệt xong là nó vào Finder ngay, phải có toạ độ sẵn.
+    geocodeProvidersAfterSave([providerId]);
 
     return respond({ provider });
   } catch (error) {

@@ -14,6 +14,10 @@ import { buildProviderRow, parseCreateProviderInput } from "@/lib/providers/crea
 import { PROVIDER_STAMP_TIME_ZONE, todayForColumn } from "@/lib/providers/form";
 import { PROVIDER_IMPORT_MANAGED_KEYS } from "@/lib/providers/import";
 import { buildProviderPatch } from "@/lib/providers/patch";
+import {
+  geocodeProvidersAfterSave,
+  patchTouchesAddress,
+} from "@/lib/providers/geocode-after-save";
 import { personLabel } from "@/lib/tasks/people";
 import { fetchTableColumns } from "@/lib/table-config/queries";
 import { PROVIDER_SELECT, PROVIDER_TABLE, type ProviderRow } from "@/lib/providers/types";
@@ -98,6 +102,8 @@ export async function POST(request: Request) {
   const failed: { row: number; error: string }[] = [];
   const created: ProviderRow[] = [];
   const updated: ProviderRow[] = [];
+  // Dòng mất toạ độ ở lượt nhập này (thêm mới, hoặc file có cột địa chỉ).
+  const addressChangedIds: string[] = [];
 
   // Bản trước khi nhập của các dòng sẽ bị sửa, để Activity ghi "cũ → mới" như
   // khi sửa tay. Đọc theo chùm một lần thay vì mỗi dòng một lượt; sau mỗi lượt
@@ -190,6 +196,7 @@ export async function POST(request: Request) {
       }
       snapshots.set(raw.id, saved);
       updated.push(saved);
+      if (patchTouchesAddress(parsed.patch)) addressChangedIds.push(raw.id);
       continue;
     }
 
@@ -219,6 +226,9 @@ export async function POST(request: Request) {
   for (let index = 0; index < activity.length; index += ACTIVITY_INSERT_CHUNK) {
     await insertProviderActivity(supabase, activity.slice(index, index + ACTIVITY_INSERT_CHUNK));
   }
+
+  // Vài chục dòng đầu điền ngay; phần còn lại để job hằng ngày.
+  geocodeProvidersAfterSave([...created.map((row) => row.id), ...addressChangedIds]);
 
   return NextResponse.json({
     created: created.length,
@@ -387,6 +397,8 @@ async function importIntoBacklog(
       }
     });
   }
+
+  geocodeProvidersAfterSave(submitted.map((row) => row.id));
 
   return NextResponse.json({
     created: 0,

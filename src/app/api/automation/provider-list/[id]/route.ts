@@ -5,6 +5,10 @@ import { canManageProviders, canReviewProviderBacklog, canViewProviders } from "
 import { findProviderDuplicate } from "@/lib/providers/backlog";
 import { fetchLiveProviderKeys } from "@/lib/providers/backlog-queries";
 import { buildProviderPatch } from "@/lib/providers/patch";
+import {
+  geocodeProvidersAfterSave,
+  patchTouchesAddress,
+} from "@/lib/providers/geocode-after-save";
 import { PROVIDER_SELECT, PROVIDER_TABLE, type ProviderRow } from "@/lib/providers/types";
 import { providerFieldChanges } from "@/lib/providers/activity";
 import {
@@ -212,6 +216,8 @@ export async function PATCH(request: Request, { params }: Ctx) {
         { provider_id: id, actor_email: actorEmail, type: "field_changed", meta: { changes } },
       ]);
     }
+    // Đổi địa chỉ thì `buildProviderPatch` đã xoá toạ độ cũ — điền lại ngay.
+    if (patchTouchesAddress(parsed.patch)) geocodeProvidersAfterSave([id]);
   }
 
   return NextResponse.json({ provider });

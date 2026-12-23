@@ -9,6 +9,10 @@ import { PROVIDER_STAMP_TIME_ZONE, todayForColumn } from "@/lib/providers/form";
 import { notifyProviderBacklogDecision } from "@/lib/providers/notifications";
 import { buildProviderPatch } from "@/lib/providers/patch";
 import {
+  geocodeProvidersAfterSave,
+  patchTouchesAddress,
+} from "@/lib/providers/geocode-after-save";
+import {
   PROVIDER_SELECT,
   PROVIDER_TABLE,
   PROVIDER_TEXT_FIELDS,
@@ -263,5 +267,7 @@ export async function POST(request: Request, { params }: Ctx) {
     { provider_id: id, actor_email: actorEmail, type: "merged", meta: { into: existing.id } },
   ]);
   notifySubmitter({ providerId: existing.id, type: "approved", detail: "merged" });
+  // "Update existing" chép địa chỉ mới sang dòng đích thì toạ độ cũ đã bị xoá.
+  if (patchTouchesAddress(parsed.patch)) geocodeProvidersAfterSave([existing.id]);
   return NextResponse.json({ provider: updated, removedBacklogId: id });
 }
