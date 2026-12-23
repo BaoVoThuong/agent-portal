@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { customerOriginFromZip, haversineMiles } from "@/lib/provider-finder/distance";
+import {
+  customerOriginFromZip,
+  haversineMiles,
+  zip5,
+  zipCentroids,
+} from "@/lib/provider-finder/distance";
 import type { ProviderAddressRow } from "@/lib/provider-finder/types";
 
 function row(overrides: Partial<ProviderAddressRow>): ProviderAddressRow {
@@ -95,5 +100,24 @@ describe("customerOriginFromZip", () => {
         "77036"
       )
     ).toEqual({ latitude: 8, longitude: 9 });
+  });
+});
+
+describe("zip5 / zipCentroids", () => {
+  it("ZIP+4 và ô nhiều dòng vẫn ra 5 số đầu", () => {
+    expect(zip5("78229-1234")).toBe("78229");
+    expect(zip5(" 78229\n78230")).toBe("78229");
+    expect(zip5("78xxx")).toBe("");
+    expect(zip5("782291")).toBe("");
+  });
+
+  it("gom ZIP+4 chung tâm với ZIP 5 số, bỏ dòng chưa có toạ độ", () => {
+    const centroids = zipCentroids([
+      row({ zip_code: "78229", latitude: 10, longitude: 20 }),
+      row({ zip_code: "78229-1234", latitude: 12, longitude: 22 }),
+      row({ zip_code: "78229", latitude: null, longitude: null }),
+    ]);
+    expect(centroids.get("78229")).toEqual({ latitude: 11, longitude: 21 });
+    expect(centroids.size).toBe(1);
   });
 });

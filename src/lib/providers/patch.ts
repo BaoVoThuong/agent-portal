@@ -13,9 +13,9 @@ const MAX_TEXT_LENGTH = 500;
  *
  * Xoá ngay thay vì chờ lần backfill kế tiếp: giữa hai lần chạy script, Finder
  * sẽ tính khoảng cách tới ĐỊA CHỈ CŨ và không có gì trên màn hình nói ra điều
- * đó. Xoá đi thì dòng đó rơi về nhóm "chưa có toạ độ" — vẫn vào được danh sách
- * ứng viên qua hạn ngạch riêng, chỉ là xếp bằng điểm chuỗi cho tới khi có người
- * chạy lại `scripts/geocode-providers.mjs`.
+ * đó. Xoá đi thì dòng đó rơi về nhóm "chưa có toạ độ" — Finder tạm xếp nó theo
+ * tâm ZIP của nó (`zipCentroids` trong `lib/provider-finder/distance.ts`) cho
+ * tới khi có người chạy lại `scripts/geocode-providers.mjs`.
  */
 const ADDRESS_KEYS = ["street", "city", "state", "zip_code"] as const;
 const GEOCODE_KEYS = [

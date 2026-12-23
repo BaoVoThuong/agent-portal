@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   buildCandidates,
   noCoordinateQuota,
@@ -22,6 +22,10 @@ vi.mock("@/lib/provider-finder/maps-service", () => ({
   getMapsService: getMapsServiceMock,
   isMapsProviderConfigError: () => false,
 }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 function providerRow(
   sourceRowNumber: number,
@@ -214,6 +218,160 @@ describe("chọn ứng viên theo khoảng cách thật", () => {
     );
 
     expect(candidates[0].row.source_row_number).toBe(2);
+  });
+});
+
+// Lỗi 23/12: một bác sĩ chưa có toạ độ, khách ở ZIP khác cách ~6 dặm mà bác
+// sĩ đó không bao giờ lọt vào 20 ứng viên.
+describe("phòng khám chưa có toạ độ được ước lượng bằng tâm ZIP", () => {
+  const origin = { latitude: 29.7005, longitude: -95.5169 };
+
+  it("nhà thiếu toạ độ ở ZIP gần khách thắng 40 nhà có toạ độ nhưng xa hơn", () => {
+    // 40 nhà ở xa (77099) chiếm hết hàng đợi; ZIP 77401 có một nhà đã định vị
+    // nằm sát khách, nên nhà thiếu toạ độ cùng ZIP 77401 phải lên đầu.
+    const far = Array.from({ length: 40 }, (_, index) =>
+      providerRow(index + 1, {
+        zip_code: "77099",
+        latitude: 29.0 - index * 0.01,
+        longitude: -95.6,
+      })
+    );
+    const anchor = providerRow(500, {
+      zip_code: "77401",
+      latitude: 29.7058,
+      longitude: -95.4588,
+    });
+    const missing = providerRow(999, { zip_code: "77401" });
+
+    const candidates = buildCandidates(
+      [...far, anchor, missing],
+      { zipcode: "77036" },
+      "both",
+      true,
+      [],
+      origin
+    );
+
+    const rows = candidates.slice(0, 2).map((c) => c.row.source_row_number).sort();
+    expect(rows).toEqual([500, 999]);
+  });
+
+  it("ZIP cũng không suy ra được thì vẫn giữ suất dự phòng như cũ", () => {
+    const located = Array.from({ length: 40 }, (_, index) =>
+      providerRow(index + 1, { zip_code: "77099", latitude: 29.6, longitude: -95.6 })
+    );
+    const lonely = providerRow(999, { zip_code: "77777" });
+    const logs: string[] = [];
+
+    const candidates = buildCandidates(
+      [...located, lonely],
+      { zipcode: "77036" },
+      "both",
+      true,
+      logs,
+      origin
+    );
+
+    expect(candidates.some((c) => c.row.source_row_number === 999)).toBe(true);
+    expect(logs.join("\n")).toContain("zip-approximated 0, unlocated 1");
+  });
+});
+
+describe("runProviderSearch - định vị khách", () => {
+  function mockRows(rows: ProviderAddressRow[]) {
+    const query = {
+      select: vi.fn(),
+      eq: vi.fn(),
+      is: vi.fn(),
+      order: vi.fn(),
+      range: vi.fn(),
+    };
+    query.select.mockReturnValue(query);
+    query.eq.mockReturnValue(query);
+    query.is.mockReturnValue(query);
+    query.order.mockReturnValue(query);
+    query.range.mockResolvedValue({ data: rows, error: null });
+    supabaseMock.from.mockReturnValue(query);
+  }
+
+  function mapsMock(customer: { lat: number; lng: number } | null) {
+    const service = {
+      geocodeCandidates: vi.fn(async () => new Map([["customer", customer]])),
+      routeCandidates: vi.fn(async (_origin: string, candidates: { id: string }[]) => ({
+        originCoordinates: customer,
+        routesById: new Map(
+          candidates.map((c, index) => [
+            c.id,
+            { distanceMeters: 1000 + index, endLocation: { lat: 0, lng: 0 }, polyline: null },
+          ])
+        ),
+      })),
+    };
+    getMapsServiceMock.mockReturnValue(service);
+    return service;
+  }
+
+  // 25 nhà đầu bảng ở xa, nhà gần khách nằm cuối bảng — đúng hình dạng lỗi:
+  // so chuỗi thì chỉ 20 dòng đầu bảng được đem đi tính đường.
+  const rows = [
+    ...Array.from({ length: 25 }, (_, index) =>
+      providerRow(index + 1, { zip_code: "77099", latitude: 31, longitude: -97 })
+    ),
+    providerRow(100, { zip_code: "78229", latitude: 29.51, longitude: -98.57 }),
+  ];
+
+  it("không nhập ZIP thì nhờ Maps định vị địa chỉ khách rồi chọn theo khoảng cách", async () => {
+    mockRows(rows);
+    const maps = mapsMock({ lat: 29.6, lng: -98.6 });
+
+    const out = await runProviderSearch({ street: "12345 oak meadow" });
+
+    expect(maps.geocodeCandidates).toHaveBeenCalledTimes(1);
+    expect(out.body.logs).toContain("customer origin: maps geocode");
+    const routed = maps.routeCandidates.mock.calls[0][1] as unknown as { address: string }[];
+    expect(routed[0].address).toContain("100 Main St");
+  });
+
+  it("có ZIP suy được tâm thì không tốn lượt geocode", async () => {
+    mockRows(rows);
+    const maps = mapsMock({ lat: 29.6, lng: -98.6 });
+
+    const out = await runProviderSearch({ street: "1 Main St", zipcode: "78229" });
+
+    expect(maps.geocodeCandidates).not.toHaveBeenCalled();
+    expect(out.body.logs).toContain("customer origin: zip centroid");
+  });
+
+  it("Maps không định vị được thì rơi về so chuỗi, không hỏng tìm kiếm", async () => {
+    mockRows(rows);
+    mapsMock(null);
+
+    const out = await runProviderSearch({ street: "nowhere" });
+
+    expect(out.status).toBe(200);
+    expect(out.body.logs).toContain("customer origin: unknown");
+  });
+
+  it("Maps định vị ra điểm xa mọi phòng khám (bang khác) thì bỏ qua", async () => {
+    mockRows(rows);
+    mapsMock({ lat: 40.7, lng: -74.0 });
+
+    const out = await runProviderSearch({ street: "12345 oak meadow" });
+
+    expect(out.body.logs).toContain("customer origin: unknown");
+  });
+
+  it("số nhà 5 chữ số không bị hiểu nhầm thành ZIP", async () => {
+    mockRows([
+      ...rows,
+      providerRow(200, { zip_code: "12345", latitude: 31, longitude: -97 }),
+    ]);
+    const maps = mapsMock({ lat: 29.6, lng: -98.6 });
+
+    const out = await runProviderSearch({ street: "12345 oak meadow" });
+
+    expect(maps.geocodeCandidates).toHaveBeenCalledTimes(1);
+    expect(out.body.logs).toContain("customer origin: maps geocode");
   });
 });
 

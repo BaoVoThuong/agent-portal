@@ -6,6 +6,14 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-23 — Provider Finder: không nhập ZIP vẫn tìm đúng bác sĩ gần nhất
+
+- Lỗi: chỉ nhập số nhà + tên đường (không ZIP) thì Finder không biết khách ở đâu, 20 bác sĩ đem đi tính đường là 20 dòng đầu bảng (có nhà cách ~200 dặm). Bác sĩ chưa có toạ độ chỉ giành được 3 suất dự phòng bằng cách trùng ZIP với khách, nên khách ở ZIP bên cạnh không bao giờ thấy họ.
+- Vị trí khách: vẫn ưu tiên tâm ZIP (không tốn lượt Maps). Không có ZIP, hoặc ZIP chưa có bác sĩ nào có toạ độ, thì nhờ Maps định vị địa chỉ khách (`geocodeCustomer` trong `lib/provider-finder/search.ts`, thêm khoảng 1–2 giây cho lượt tìm đó). Điểm định vị xa mọi bác sĩ quá 100 dặm thì bỏ qua (Maps hiểu nhầm sang bang khác), rơi về so chuỗi như cũ. Không tách ZIP từ ô Street (số nhà 5 chữ số như "12345" sẽ bị hiểu nhầm).
+- Bác sĩ chưa có toạ độ: tạm lấy tâm ZIP của họ (`zipCentroids` trong `lib/provider-finder/distance.ts`, chỉ dùng lúc tìm, không ghi DB) để xếp theo khoảng cách như mọi người. Chỉ nhà nào ZIP cũng không suy ra được mới dùng 3 suất dự phòng.
+- ZIP so theo 5 số đầu (`zip5`): "78229-1234" tính là 78229.
+- Chưa làm: chạy lại `scripts/geocode-providers.mjs` cho các dòng thêm/sửa sau 12/11 (đang thiếu toạ độ).
+
 ## 2026-12-21 — Provider List: lọc theo cột checkbox tự thêm (Presidio/First Health)
 
 - Thanh lọc Provider List có thêm một ô cho mỗi cột checkbox admin tự thêm ở Table Configuration (không tính cột hệ thống, không tính cột đã archive), đứng sau Medicare plans. Ô có 3 lựa chọn: All, `<tên cột>: Yes` (đã tick), `<tên cột>: No` (chưa tick, kể cả ô trống). Khang xin để lọc Presidio/First Health.

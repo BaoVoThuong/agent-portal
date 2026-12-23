@@ -8,6 +8,8 @@ import {
   customerOriginFromZip,
   haversineMiles,
   providerPoint,
+  zip5,
+  zipCentroids,
   type GeoPoint,
 } from "./distance";
 import { getMapsService, isMapsProviderConfigError } from "./maps-service";
@@ -15,6 +17,7 @@ import type {
   Candidate,
   Coordinates,
   InsuranceType,
+  MapsService,
   ProviderAddressRow,
   ProviderResult,
   RouteResult,
@@ -41,6 +44,8 @@ export const routeCandidateCap = 20;
  * toạ độ thì hằng số này không lấy đi của ai cái gì.
  */
 export const noCoordinateQuota = 3;
+/** Điểm Maps định vị cho khách mà xa mọi phòng khám hơn mức này thì bỏ qua. */
+export const customerOriginMaxMiles = 100;
 const pageSize = 500;
 const milesPerMeter = 0.000621371;
 
@@ -239,8 +244,17 @@ export function buildCandidates(
   const located: Candidate[] = [];
   const unlocated: Candidate[] = [];
   const milesByRow = new Map<ProviderAddressRow, number>();
+  // Phòng khám chưa có toạ độ thì tạm lấy tâm ZIP của nó, để nó được xếp theo
+  // khoảng cách như mọi nhà khác. Chỉ nhà nào ZIP cũng không suy ra được mới
+  // phải giành suất dự phòng bên dưới.
+  const centroids = zipCentroids(rows);
+  let approximated = 0;
   for (const candidate of candidates) {
-    const point = providerPoint(candidate.row);
+    let point = providerPoint(candidate.row);
+    if (!point) {
+      point = centroids.get(zip5(candidate.row.zip_code)) ?? null;
+      if (point) approximated += 1;
+    }
     if (point) {
       milesByRow.set(candidate.row, haversineMiles(origin, point));
       located.push(candidate);
@@ -274,9 +288,55 @@ export function buildCandidates(
   }
 
   logs.push(
-    `candidate ranking: distance (located ${located.length}, unlocated ${unlocated.length}, reserved ${reserved})`
+    `candidate ranking: distance (located ${located.length}, zip-approximated ${approximated}, unlocated ${unlocated.length}, reserved ${reserved})`
   );
   return selected;
+}
+
+/**
+ * Định vị địa chỉ khách bằng Maps, chỉ để chọn 20 ứng viên. Lỗi mạng/không ra
+ * kết quả thì trả null (rơi về so chuỗi như cũ); lỗi cấu hình Maps thì ném tiếp,
+ * vì bước tính đường ngay sau cũng sẽ hỏng y như vậy.
+ */
+async function geocodeCustomer(
+  mapsService: MapsService,
+  address: string,
+  rows: readonly ProviderAddressRow[],
+  logs: string[]
+): Promise<GeoPoint | null> {
+  const startedAt = Date.now();
+  try {
+    const byId = await mapsService.geocodeCandidates(
+      [{ id: "customer", address }],
+      logs
+    );
+    const location = byId.get("customer");
+    if (!location) return null;
+    // Maps trả về {lat, lng}; GeoPoint dùng đúng tên cột của bảng.
+    const point = { latitude: location.lat, longitude: location.lng };
+    // Địa chỉ cụt ("12345 oak meadow") có thể bị Maps hiểu sang bang khác —
+    // Apps Script không giới hạn quốc gia như REST. Xa mọi phòng khám thì coi
+    // như không biết khách ở đâu, đừng xếp hạng theo một điểm sai.
+    const nearest = rows.reduce((best, row) => {
+      const providerAt = providerPoint(row);
+      return providerAt ? Math.min(best, haversineMiles(point, providerAt)) : best;
+    }, Infinity);
+    if (nearest > customerOriginMaxMiles) {
+      logs.push(
+        `customer geocode ignored: ${Math.round(nearest)} mi from nearest provider`
+      );
+      return null;
+    }
+    return point;
+  } catch (err) {
+    if (isMapsProviderConfigError(err)) throw err;
+    logs.push(
+      `customer geocode error: ${err instanceof Error ? err.message : "unknown"}`
+    );
+    return null;
+  } finally {
+    logs.push(`customer geocode: ${Date.now() - startedAt}ms`);
+  }
 }
 
 function toMapCandidates(candidates: Candidate[]) {
@@ -359,11 +419,21 @@ export async function runProviderSearch(
     logs.push(`db query: ${dbTotal}ms; rows loaded: ${rows.length}`);
 
     const candidateStartedAt = Date.now();
-    // Vị trí khách suy từ ZIP, KHÔNG gửi địa chỉ khách đi đâu để geocode. Bước
-    // này chỉ chọn 20 ứng viên; quãng đường thật vẫn do Maps tính, và Maps vốn
-    // đã nhận địa chỉ đó rồi.
-    const customerOrigin = customerOriginFromZip(rows, input.zipcode ?? "");
-    logs.push(`customer origin: ${customerOrigin ? "zip centroid" : "unknown"}`);
+    // Vị trí khách ưu tiên suy từ ZIP (không tốn lượt Maps nào). Không có ZIP,
+    // hoặc ZIP chưa có phòng khám nào để suy, thì nhờ Maps định vị chính địa chỉ
+    // khách — Maps vốn sẽ nhận địa chỉ này ở bước tính đường ngay sau, nên không
+    // lộ thêm gì. Trước đây bỏ trống ZIP là rơi về so chuỗi, mà địa chỉ chỉ có
+    // số nhà + tên đường thì mọi nhà đều 0 điểm: 20 ứng viên là 20 dòng đầu bảng,
+    // có nhà cách gần 200 dặm (lỗi 23/12).
+    let customerOrigin = customerOriginFromZip(rows, input.zipcode ?? "");
+    let originSource = customerOrigin ? "zip centroid" : "unknown";
+    let mapsService: MapsService | null = null;
+    if (!customerOrigin && hasAddress) {
+      mapsService = getMapsService(logs);
+      customerOrigin = await geocodeCustomer(mapsService, address, rows, logs);
+      if (customerOrigin) originSource = "maps geocode";
+    }
+    logs.push(`customer origin: ${originSource}`);
     const candidates = buildCandidates(
       rows,
       input,
@@ -398,7 +468,7 @@ export async function runProviderSearch(
     let mapsTotal = 0;
 
     if (hasAddress) {
-      const mapsService = getMapsService(logs);
+      mapsService ??= getMapsService(logs);
       const mapsStartedAt = Date.now();
       const { originCoordinates, routesById } =
         await mapsService.routeCandidates(address, mapCandidates, logs);

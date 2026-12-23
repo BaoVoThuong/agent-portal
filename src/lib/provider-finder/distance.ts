@@ -42,11 +42,11 @@ export function providerPoint(row: ProviderAddressRow): GeoPoint | null {
 /**
  * Vị trí ước lượng của KHÁCH, suy từ các phòng khám cùng ZIP đã có toạ độ.
  *
- * Vì sao không geocode địa chỉ khách: địa chỉ khách là dữ liệu khách hàng, và
- * bước này chỉ để chọn 20 ứng viên gửi sang Maps — Maps mới là nơi tính quãng
- * đường thật và nó vốn đã nhận địa chỉ đó rồi. Tâm ZIP sai vài km không đổi
- * được việc nhà nào nằm trong 20 nhà gần nhất, khi khoảng cách giữa chúng tính
- * bằng hàng chục km.
+ * Đây là đường ưu tiên vì không tốn lượt Maps nào. Khi không suy được (khách
+ * bỏ trống ZIP, hoặc ZIP chưa có phòng khám nào có toạ độ), `runProviderSearch`
+ * mới nhờ Maps định vị địa chỉ khách — Maps vốn đã nhận địa chỉ đó ở bước tính
+ * đường. Tâm ZIP sai vài km không đổi được việc nhà nào nằm trong 20 nhà gần
+ * nhất, khi khoảng cách giữa chúng tính bằng hàng chục km.
  *
  * Chỉ cần MỘT mốc trong ZIP là đủ — khác với `zipAverages` của script backfill,
  * nơi một mốc duy nhất bị từ chối. Ở đó một mốc là gán sai vị trí cho một phòng
@@ -56,20 +56,52 @@ export function customerOriginFromZip(
   rows: readonly ProviderAddressRow[],
   zipcode: string
 ): GeoPoint | null {
-  const zip = String(zipcode ?? "").trim();
-  if (!/^\d{5}$/.test(zip)) return null;
+  const zip = zip5(zipcode);
+  if (!zip) return null;
+  return zipCentroids(rows).get(zip) ?? null;
+}
 
-  let latitude = 0;
-  let longitude = 0;
-  let count = 0;
+/**
+ * 5 số đầu của một ô ZIP: "78229-1234" và ô nhiều dòng vẫn ra "78229". Không
+ * bắt đầu bằng 5 chữ số thì trả "" (ví dụ "78xxx" bị che).
+ */
+export function zip5(value: unknown): string {
+  const match = /^\s*(\d{5})(?!\d)/.exec(String(value ?? ""));
+  return match ? match[1] : "";
+}
+
+/**
+ * Tâm của từng ZIP, tính từ các phòng khám ĐÃ có toạ độ trong ZIP đó.
+ *
+ * Dùng cho hai việc, đều chỉ để LỌC SƠ BỘ 20 ứng viên (quãng đường hiển thị vẫn
+ * do Maps tính): ước lượng vị trí khách theo ZIP, và ước lượng vị trí phòng
+ * khám chưa có toạ độ. Không có bước thứ hai thì phòng khám thiếu toạ độ chỉ
+ * giành được vài suất dự phòng, chấm bằng trùng ZIP — khách ở ZIP bên cạnh là
+ * phòng khám đó không bao giờ hiện ra (lỗi 23/12: một bác sĩ thiếu toạ độ cách
+ * khách chỉ ~6 dặm nhưng khác ZIP, không bao giờ lọt vào kết quả).
+ */
+export function zipCentroids(
+  rows: readonly ProviderAddressRow[]
+): Map<string, GeoPoint> {
+  const sums = new Map<string, { latitude: number; longitude: number; count: number }>();
   for (const row of rows) {
-    if (String(row.zip_code ?? "").trim() !== zip) continue;
+    const zip = zip5(row.zip_code);
+    if (!zip) continue;
     const point = providerPoint(row);
     if (!point) continue;
-    latitude += point.latitude;
-    longitude += point.longitude;
-    count += 1;
+    const sum = sums.get(zip) ?? { latitude: 0, longitude: 0, count: 0 };
+    sum.latitude += point.latitude;
+    sum.longitude += point.longitude;
+    sum.count += 1;
+    sums.set(zip, sum);
   }
-  if (count === 0) return null;
-  return { latitude: latitude / count, longitude: longitude / count };
+
+  const centroids = new Map<string, GeoPoint>();
+  for (const [zip, sum] of sums) {
+    centroids.set(zip, {
+      latitude: sum.latitude / sum.count,
+      longitude: sum.longitude / sum.count,
+    });
+  }
+  return centroids;
 }
