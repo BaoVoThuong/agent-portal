@@ -43,6 +43,11 @@ export type Candidate = {
   row: ProviderAddressRow;
   address: string;
   score: number;
+  /**
+   * Khoảng cách đường chim bay tới khách (dặm), khi biết cả hai vị trí. Dùng để
+   * ước lượng quãng đường khi Maps trả lời không kịp hạn.
+   */
+  straightMiles?: number | null;
 };
 
 export type RouteResult = {
@@ -89,6 +94,11 @@ export type ProviderResult = {
   distanceMeters: number | null;
   distanceKm: number | null;
   distanceMiles: number | null;
+  /**
+   * true = Maps không trả lời kịp hạn, khoảng cách là ước lượng từ đường chim
+   * bay (giao diện hiện dấu "≈"). false = quãng đường lái xe thật từ Maps.
+   */
+  distanceEstimated: boolean;
   lat: number | null;
   lng: number | null;
   address: string;

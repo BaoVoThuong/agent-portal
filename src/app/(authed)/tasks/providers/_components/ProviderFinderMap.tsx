@@ -19,6 +19,7 @@ type ProviderResult = {
   specialty: string;
   npi: string;
   distanceMiles: number | null;
+  distanceEstimated?: boolean;
   lat: number | null;
   lng: number | null;
   address: string;
@@ -242,7 +243,10 @@ function createProviderPopup(provider: ProviderResult, index: number) {
   appendPopupLine(content, provider.address);
 
   if (provider.distanceMiles != null) {
-    appendPopupLine(content, `${provider.distanceMiles.toFixed(2)} miles`);
+    appendPopupLine(
+      content,
+      `${provider.distanceEstimated ? "≈ " : ""}${provider.distanceMiles.toFixed(2)} miles`
+    );
   }
 
   return content;

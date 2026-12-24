@@ -6,6 +6,18 @@ format code, thay đổi test đơn thuần.
 
 Mới nhất ở trên cùng. Mỗi thay đổi logic → thêm 1 entry ngay trong lượt code đó.
 
+## 2026-12-23 — Provider Finder: mọi lượt tìm dưới 5 giây, định vị đúng địa chỉ khách
+
+- Lỗi tốc độ: Apps Script hỏi Maps tuần tự từng nhà, 20 nhà mất tới 10–12 giây khi địa chỉ khách chưa có trong cache. Giờ chỉ tính đường cho 12 nhà gần nhất (`routeCandidateCap`), chia nhóm 2 nhà gọi song song (`routeGroupSize`), và có hạn chót cả lượt tìm 4,5 giây (`searchBudgetMs`, Maps được ít nhất 1,2 giây). Nhóm nào trả lời trễ thì nhà trong đó được ước lượng = đường chim bay × 1,25 (`roadDistanceFactor`), trả về `distanceEstimated: true` và giao diện hiện "≈". Định vị khách chạy song song với đọc DB, tối đa 2,5 giây.
+- Có street thì luôn định vị đúng địa chỉ khách, kể cả khi có ZIP: tâm ZIP có thể lệch vài dặm (ZIP chỉ có 1 phòng khám có toạ độ thì "tâm" chính là phòng khám đó) làm bác sĩ gần rơi khỏi danh sách. Chỉ có ZIP (không street) thì vẫn dùng tâm ZIP. Street + ZIP mà Maps không ra thì dùng tâm ZIP.
+- Street mà Maps không ra địa chỉ (hoặc ra điểm xa mọi phòng khám > 100 dặm) và không có ZIP: trả lỗi "Couldn't find this address…" ngay, không tính đường. Trước đây mất ~12 giây rồi hiện một danh sách đoán bừa. Lỗi mạng/quá hạn khi định vị thì không kết luận địa chỉ sai: rơi về so chuỗi như cũ.
+- Bác sĩ thiếu toạ độ: chỉ lấy tâm ZIP làm vị trí khi ZIP có ≥ 2 phòng khám có toạ độ. Suất dự phòng (3) chỉ dành cho nhà thiếu toạ độ ở cùng vùng với khách (3 số đầu ZIP trùng một phòng khám có toạ độ trong 25 dặm), xếp theo khoảng cách thô tới tâm ZIP 1 mẫu rồi mới so chuỗi. Trước đây suất này chia bằng so chuỗi, có lần rơi vào bác sĩ ở El Paso và Houston cho khách ở San Antonio.
+- Định vị ra điểm "xa" (> 100 dặm) nhưng có phòng khám trùng ZIP hoặc thành phố khách gõ: không báo lỗi, tìm theo so chuỗi (phòng khám ở đó có thể chưa có toạ độ, ví dụ El Paso). Chỉ báo "Couldn't find…" khi không ai trùng.
+- Lỗi 502 khi một phòng khám có `&`, `<` hoặc `>` trong địa chỉ (ví dụ "Suite A & B") lọt vào danh sách tính đường: hàm đọc trang HtmlService của Apps Script (`parseAppsScriptHtmlResponse`) giải mã escape từng loại một nên hỏng JSON. Giờ giải mã một lượt. Prod trước đó cũng dính (một số lượt tìm quanh Austin ra 502).
+- `isMapsProviderConfigError` chỉ còn coi là lỗi cấu hình: thiếu env, sai secret (`unauthorized`/`not configured`), redirect sai, lỗi Google key. Lỗi của một lượt gọi Apps Script (trả HTML lạ, 5xx, thiếu kết quả) chỉ làm hỏng nhóm đó, nhóm hỏng hiện "≈"; trước đây cả lượt tìm ra 502.
+- Bảng kết quả: cột ACA/Medicare plans hiện tối đa 3 plan + "+N" (rê chuột xem đủ).
+- Ghi chú: `GOOGLE_MAPS_API_KEY` không gọi được Maps trả phí vì tài khoản thanh toán của project đặt ở khu vực Google không cho tính tiền Maps. Finder vẫn dùng Apps Script (miễn phí). Muốn dùng Google REST phải có tài khoản thanh toán ở Mỹ.
+
 ## 2026-12-23 — Provider: tự điền toạ độ, không còn phải chạy script tay
 
 - Trước đây toạ độ bác sĩ (Finder dùng để đoán ai gần khách) chỉ có khi có người chạy tay `scripts/geocode-providers.mjs`; bác sĩ thêm/sửa địa chỉ sau lần chạy cuối không có toạ độ. Import file có cột địa chỉ còn xoá toạ độ của MỌI dòng được cập nhật, kể cả khi địa chỉ không đổi (`buildProviderPatch` xoá khi ô địa chỉ có mặt trong lượt ghi).

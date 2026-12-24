@@ -3,6 +3,8 @@ import {
   buildCandidates,
   noCoordinateQuota,
   routeCandidateCap,
+  routeGroupSize,
+  searchBudgetMs,
   runProviderSearch,
 } from "@/lib/provider-finder/search";
 import type { ProviderAddressRow } from "@/lib/provider-finder/types";
@@ -241,10 +243,15 @@ describe("phòng khám chưa có toạ độ được ước lượng bằng tâ
       latitude: 29.7058,
       longitude: -95.4588,
     });
+    const anchor2 = providerRow(501, {
+      zip_code: "77401",
+      latitude: 29.7030,
+      longitude: -95.4610,
+    });
     const missing = providerRow(999, { zip_code: "77401" });
 
     const candidates = buildCandidates(
-      [...far, anchor, missing],
+      [...far, anchor, anchor2, missing],
       { zipcode: "77036" },
       "both",
       true,
@@ -252,15 +259,61 @@ describe("phòng khám chưa có toạ độ được ước lượng bằng tâ
       origin
     );
 
-    const rows = candidates.slice(0, 2).map((c) => c.row.source_row_number).sort();
-    expect(rows).toEqual([500, 999]);
+    const rows = candidates.slice(0, 3).map((c) => c.row.source_row_number).sort();
+    expect(rows).toEqual([500, 501, 999]);
+  });
+
+  it("tâm ZIP chỉ có 1 mẫu thì không dùng làm vị trí, nhà đó vào suất dự phòng", () => {
+    const far = Array.from({ length: 40 }, (_, index) =>
+      providerRow(index + 1, { zip_code: "77099", latitude: 29.65, longitude: -95.55 })
+    );
+    const anchor = providerRow(500, { zip_code: "77401", latitude: 29.7058, longitude: -95.4588 });
+    const missing = providerRow(999, { zip_code: "77401" });
+    const logs: string[] = [];
+
+    const candidates = buildCandidates(
+      [...far, anchor, missing],
+      { zipcode: "77036" },
+      "both",
+      true,
+      logs,
+      origin
+    );
+
+    expect(logs.join("\n")).toContain("zip-approximated 0, unlocated 1, reserved 1");
+    expect(candidates.some((c) => c.row.source_row_number === 999)).toBe(true);
+  });
+
+  it("nhà thiếu toạ độ ở vùng khác (ZIP3 không có phòng khám nào gần khách) bị loại", () => {
+    const near = Array.from({ length: 30 }, (_, index) =>
+      providerRow(index + 1, { zip_code: "77099", latitude: 29.6, longitude: -95.6 })
+    );
+    const elPaso = providerRow(998, { zip_code: "79912" });
+    const local = providerRow(999, { zip_code: "77036" });
+    const logs: string[] = [];
+
+    const candidates = buildCandidates(
+      [...near, elPaso, local],
+      { street: "1 Main St" },
+      "both",
+      true,
+      logs,
+      origin
+    );
+
+    const ids = candidates.map((c) => c.row.source_row_number);
+    expect(ids).toContain(999);
+    expect(ids).not.toContain(998);
+    expect(logs.join("\n")).toContain("unlocated outside customer area dropped: 1");
   });
 
   it("ZIP cũng không suy ra được thì vẫn giữ suất dự phòng như cũ", () => {
     const located = Array.from({ length: 40 }, (_, index) =>
       providerRow(index + 1, { zip_code: "77099", latitude: 29.6, longitude: -95.6 })
     );
-    const lonely = providerRow(999, { zip_code: "77777" });
+    // Cùng vùng 770 với các phòng khám gần khách, nhưng ZIP 77036 chưa có ai
+    // có toạ độ để suy tâm.
+    const lonely = providerRow(999, { zip_code: "77036" });
     const logs: string[] = [];
 
     const candidates = buildCandidates(
@@ -332,33 +385,156 @@ describe("runProviderSearch - định vị khách", () => {
     expect(routed[0].address).toContain("100 Main St");
   });
 
-  it("có ZIP suy được tâm thì không tốn lượt geocode", async () => {
+  it("chỉ có ZIP (không street) suy được tâm thì không tốn lượt geocode", async () => {
     mockRows(rows);
     const maps = mapsMock({ lat: 29.6, lng: -98.6 });
 
-    const out = await runProviderSearch({ street: "1 Main St", zipcode: "78229" });
+    const out = await runProviderSearch({ zipcode: "78229" });
 
     expect(maps.geocodeCandidates).not.toHaveBeenCalled();
     expect(out.body.logs).toContain("customer origin: zip centroid");
   });
 
-  it("Maps không định vị được thì rơi về so chuỗi, không hỏng tìm kiếm", async () => {
+  // Lỗi 23/12: ZIP của khách chỉ có 1 phòng khám có toạ độ nên tâm ZIP lệch
+  // ~2 dặm so với nhà khách. Có street thì luôn định vị đúng địa chỉ.
+  it("có street + ZIP thì vẫn định vị đúng địa chỉ, không dùng tâm ZIP", async () => {
+    mockRows(rows);
+    const maps = mapsMock({ lat: 29.6, lng: -98.6 });
+
+    const out = await runProviderSearch({ street: "1 Main St", zipcode: "78229" });
+
+    expect(maps.geocodeCandidates).toHaveBeenCalledTimes(1);
+    expect(out.body.logs).toContain("customer origin: maps geocode");
+  });
+
+  it("street + ZIP mà Maps không ra địa chỉ thì dùng tâm ZIP", async () => {
     mockRows(rows);
     mapsMock(null);
 
-    const out = await runProviderSearch({ street: "nowhere" });
+    const out = await runProviderSearch({ street: "nowhere", zipcode: "78229" });
 
-    expect(out.status).toBe(200);
-    expect(out.body.logs).toContain("customer origin: unknown");
+    expect(out.body.error).toBeUndefined();
+    expect(out.body.logs).toContain("customer origin: zip centroid");
   });
 
-  it("Maps định vị ra điểm xa mọi phòng khám (bang khác) thì bỏ qua", async () => {
+  it("street không có ZIP mà Maps không ra địa chỉ thì báo lỗi, không gọi tính đường", async () => {
+    mockRows(rows);
+    const maps = mapsMock(null);
+
+    const out = await runProviderSearch({ street: "asdfgh qwerty" });
+
+    expect(out.status).toBe(200);
+    expect(out.body.results).toEqual([]);
+    expect(String(out.body.error)).toContain("Couldn't find this address");
+    expect(maps.routeCandidates).not.toHaveBeenCalled();
+  });
+
+  it("Maps định vị ra điểm xa mọi phòng khám (bang khác) thì báo lỗi địa chỉ", async () => {
     mockRows(rows);
     mapsMock({ lat: 40.7, lng: -74.0 });
 
     const out = await runProviderSearch({ street: "12345 oak meadow" });
 
     expect(out.body.logs).toContain("customer origin: unknown");
+    expect(String(out.body.error)).toContain("Couldn't find this address");
+  });
+
+  it("định vị ra chỗ xa nhưng có phòng khám trùng thành phố khách gõ thì vẫn tìm", async () => {
+    // El Paso 23/12: phòng khám ở đó chưa có toạ độ nên điểm định vị "xa mọi
+    // phòng khám", nhưng thành phố khớp: phải ra kết quả, không báo lỗi.
+    mockRows([...rows, providerRow(777, { city: "El Paso", state: "TX", zip_code: "79912" })]);
+    const maps = mapsMock({ lat: 31.8, lng: -106.5 });
+
+    const out = await runProviderSearch({ street: "100 Mesa St", city: "El Paso", state: "TX" });
+
+    expect(out.body.error).toBeUndefined();
+    expect(out.body.logs).toContain("customer origin: unknown");
+    expect(maps.routeCandidates).toHaveBeenCalled();
+  });
+
+  it("một nhóm tính đường lỗi thì các nhóm khác vẫn ra, nhóm lỗi hiện ước lượng", async () => {
+    mockRows(rows);
+    const maps = mapsMock({ lat: 29.6, lng: -98.6 });
+    maps.routeCandidates.mockRejectedValueOnce(
+      new Error("Apps Script maps returned a non-JSON response")
+    );
+
+    const out = await runProviderSearch({ street: "12345 oak meadow" });
+
+    expect(out.status).toBe(200);
+    expect((out.body.results as unknown[]).length).toBeGreaterThan(0);
+    expect((out.body.logs as string[]).join("\n")).toContain("route group error");
+  });
+
+  it("định vị lỗi mạng thì không kết luận địa chỉ sai: rơi về so chuỗi", async () => {
+    mockRows(rows);
+    const maps = mapsMock({ lat: 29.6, lng: -98.6 });
+    maps.geocodeCandidates.mockRejectedValueOnce(new Error("socket hang up"));
+
+    const out = await runProviderSearch({ street: "12345 oak meadow" });
+
+    expect(out.body.error).toBeUndefined();
+    expect(out.body.logs).toContain("customer origin: unknown");
+    expect(maps.routeCandidates).toHaveBeenCalled();
+  });
+
+  it("chia ứng viên thành nhóm nhỏ gọi song song, tối đa routeCandidateCap nhà", async () => {
+    mockRows(rows);
+    const maps = mapsMock({ lat: 29.6, lng: -98.6 });
+
+    await runProviderSearch({ street: "12345 oak meadow" });
+
+    const routedCount = maps.routeCandidates.mock.calls.reduce(
+      (sum, call) => sum + (call[1] as unknown as unknown[]).length,
+      0
+    );
+    expect(routedCount).toBe(routeCandidateCap);
+    expect(maps.routeCandidates).toHaveBeenCalledTimes(
+      Math.ceil(routeCandidateCap / routeGroupSize)
+    );
+  });
+
+  it("nhóm Maps trả lời trễ hạn thì khoảng cách được ước lượng và đánh dấu", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      mockRows(rows);
+      const maps = mapsMock({ lat: 29.6, lng: -98.6 });
+      // Nhóm chứa ứng viên số 0 (nhà gần nhất, ~6 dặm) không bao giờ trả lời;
+      // các nhà còn lại ở cách ~140 dặm và Maps trả lời đúng hạn.
+      maps.routeCandidates.mockImplementation(async (_origin, candidates) =>
+        candidates.some((c) => c.id === "0")
+          ? new Promise<never>(() => {})
+          : {
+              originCoordinates: { lat: 29.6, lng: -98.6 },
+              routesById: new Map(
+                candidates.map((c) => [
+                  c.id,
+                  { distanceMeters: 230_000, endLocation: { lat: 31, lng: -97 }, polyline: null },
+                ])
+              ),
+            }
+      );
+
+      const pending = runProviderSearch({ street: "12345 oak meadow" });
+      await vi.advanceTimersByTimeAsync(searchBudgetMs + 100);
+      const out = await pending;
+
+      const results = out.body.results as {
+        street: string;
+        distanceEstimated: boolean;
+        distanceMiles: number | null;
+      }[];
+      const nearest = results.find((r) => r.street.startsWith("100 "));
+      expect(nearest?.distanceEstimated).toBe(true);
+      expect(nearest?.distanceMiles).toBeGreaterThan(5);
+      expect(nearest?.distanceMiles).toBeLessThan(10);
+      // Ước lượng vẫn được xếp đúng chỗ theo khoảng cách: nhà gần nhất đứng đầu.
+      expect(results[0].street.startsWith("100 ")).toBe(true);
+      expect(results.filter((r) => !r.distanceEstimated).length).toBeGreaterThan(0);
+      expect((out.body.logs as string[]).some((l) => /late 1/.test(l))).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("số nhà 5 chữ số không bị hiểu nhầm thành ZIP", async () => {

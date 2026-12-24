@@ -110,6 +110,8 @@ type ProviderResult = {
   distanceMeters: number | null;
   distanceKm: number | null;
   distanceMiles: number | null;
+  /** Maps không trả lời kịp: khoảng cách ước lượng từ đường chim bay. */
+  distanceEstimated?: boolean;
   lat: number | null;
   lng: number | null;
   address: string;
@@ -468,7 +470,17 @@ export default function ProviderFinderClient({
                         Map
                       </button>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-right align-middle font-semibold tabular-nums text-[#172b4d]">
+                    <td
+                      className={`whitespace-nowrap px-3 py-2.5 text-right align-middle font-semibold tabular-nums ${
+                        provider.distanceEstimated ? "text-[#6b778c]" : "text-[#172b4d]"
+                      }`}
+                      title={
+                        provider.distanceEstimated
+                          ? "Estimated: Google Maps did not answer in time. Search again for the exact driving distance."
+                          : undefined
+                      }
+                    >
+                      {provider.distanceEstimated && provider.distanceMiles != null ? "≈ " : ""}
                       {formatDistance(provider.distanceMiles)}
                     </td>
                     <td className="break-words px-3 py-2.5 align-middle font-semibold text-[#172b4d]">
@@ -487,6 +499,7 @@ export default function ProviderFinderClient({
                             <span className="text-[#97a0af]">—</span>
                           ) : (
                             <MultiValueBadges
+                              maxVisible={3}
                               items={plans.map((plan, planIndex) => {
                                 const option = column.options.find(
                                   (candidate) => candidate.label.toLowerCase() === plan.toLowerCase()

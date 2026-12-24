@@ -58,10 +58,14 @@ function isGoogleConfigError(err: unknown) {
 
 export function isMapsProviderConfigError(err: unknown) {
   if (!(err instanceof Error)) return false;
+  // Chỉ lỗi cấu hình thật (thiếu env, sai secret, sai deployment) mới làm cả
+  // lượt tìm dừng. Lỗi của một lượt gọi (trả HTML lạ, 5xx, thiếu kết quả) chỉ
+  // làm hỏng nhóm đó: các nhóm khác vẫn ra kết quả, nhóm hỏng hiện "≈".
   return (
     isGoogleConfigError(err) ||
     err.message.includes("APPS_SCRIPT_MAPS") ||
-    err.message.includes("Apps Script maps")
+    (err.message.includes("Apps Script maps") &&
+      /unauthorized|not configured|redirect/i.test(err.message))
   );
 }
 
@@ -79,15 +83,17 @@ function parseAppsScriptHtmlResponse(responseText: string) {
   );
   if (!initMatch) return null;
 
-  const decodedConfig = initMatch[1]
-    .replace(/\\x([0-9a-fA-F]{2})/g, (_, hex: string) =>
-      String.fromCharCode(parseInt(hex, 16))
-    )
-    .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex: string) =>
-      String.fromCharCode(parseInt(hex, 16))
-    )
-    .replace(/\\"/g, '"')
-    .replace(/\\\\/g, "\\");
+  // Giải mã chuỗi JS một lượt, từ trái qua phải. Giải từng loại escape một
+  // (hex, rồi unicode, rồi gạch chéo) thì dấu & mà jsonOut_ đã escape bị đọc
+  // nhầm, JSON hỏng và cả lượt tìm ra 502 (lỗi 23/12: một phòng khám có
+  // "Suite A & B" trong Street).
+  const decodedConfig = initMatch[1].replace(
+    /\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|[\s\S])/g,
+    (_, escape: string) => {
+      if (escape.length > 1) return String.fromCharCode(parseInt(escape.slice(1), 16));
+      return ({ n: "\n", r: "\r", t: "\t" } as Record<string, string>)[escape] ?? escape;
+    }
+  );
 
   try {
     const config = JSON.parse(decodedConfig) as { userHtml?: unknown };
