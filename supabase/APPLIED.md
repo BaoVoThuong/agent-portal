@@ -13,6 +13,12 @@ Ba thư mục, ba vai trò khác nhau:
 
 ---
 
+## 2026-12-28 — Website: bảng nhận yêu cầu của khách
+
+- Đã chạy `rollouts/2026-12-28-website-requests.sql` trên Portal production bằng Supabase CLI (Bảo duyệt, ~17:40 UTC).
+- Tạo bảng `website_requests` và hàm `submit_website_request`. Người ngoài chỉ gọi được hàm, không đọc/ghi thẳng bảng. Đã gửi thử một yêu cầu rồi hoàn tác; yêu cầu thiếu dữ liệu bị từ chối.
+- Bản website công khai vẫn dùng Jotform (`ownForms` trong `website/src/data/requests.ts`). Chưa cấp quyền đọc bảng này cho `slack_bot_reader`.
+
 ## 2026-12-14 — Đổi nhãn quyền "Staff Performance" thành "Task Tracking"
 
 - Đã chạy `rollouts/2026-12-14-task-tracking-label.sql` trên Portal production bằng Supabase CLI (Bảo duyệt, ~11:18 UTC).
