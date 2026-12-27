@@ -1,0 +1,106 @@
+---
+import { Image } from 'astro:assets';
+import logo from '../assets/logo-light.png';
+import { site, lines } from '../data/site';
+const path = Astro.url.pathname.replace(/(\/index)?\.html$|\/index$/, '').replace(/\/$/, '') || '/';
+const current = (href: string) => (path === href ? 'page' : undefined);
+---
+<header class="head">
+  <div class="wrap bar">
+    <a href="/" class="logo"><Image src={logo} alt="Excel Planning Solutions, home" width={340} loading="eager" /></a>
+    <a class="btn btn-line call" href={site.phoneHref} aria-label={`Call ${site.phone}`}>Call</a>
+    <button class="toggle" type="button" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav id="nav" aria-label="Main">
+      <ul class="links">
+        <li><a href="/" aria-current={current('/')}>About us</a></li>
+        <li class="drop">
+          <button type="button" aria-expanded="false" aria-controls="cover">Insurance
+            <svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m1 1.5 5 5 5-5" /></svg>
+          </button>
+          <ul id="cover" class="sub">
+            {lines.map((l) => <li><a href={l.href} aria-current={current(l.href)}>{l.name}</a></li>)}
+            <li><a href="/insurances" aria-current={current('/insurances')}>All insurance types</a></li>
+          </ul>
+        </li>
+        <li><a href="/plans" aria-current={path.startsWith('/plans/') ? 'true' : current('/plans')}>Compare plans</a></li>
+        <li><a href="/file-a-claim" aria-current={current('/file-a-claim')}>File a claim</a></li>
+        <li><a href="/contact" aria-current={current('/contact')}>Contact</a></li>
+      </ul>
+      <div class="act">
+        <a class="tel" href={site.phoneHref}>{site.phone}</a>
+        <a class="btn login" href={site.portalHref} rel="nofollow">Log in</a>
+        <a class="btn btn-gold" href="/quote">Get a quote</a>
+      </div>
+    </nav>
+  </div>
+</header>
+
+<style>
+  .head { position: sticky; top: 0; z-index: 50; background: #fff; box-shadow: 0 1px 0 var(--line), 0 6px 20px rgb(10 25 53 / .06); }
+  .bar { display: flex; align-items: center; gap: 1.75rem; min-height: 5rem; }
+  .logo { flex: none; } .logo img { width: 170px; }
+  nav { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .links { display: flex; gap: .25rem; }
+  .links > li > a, .drop > button { display: flex; align-items: center; gap: .4rem; padding: .7rem .55rem; color: var(--navy); text-decoration: none; background: none; border: 0; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .links a:hover, .drop > button:hover { text-decoration: underline; text-decoration-color: var(--gold-deep); text-decoration-thickness: 2px; text-underline-offset: .4em; }
+  .links > li > a[aria-current] { text-decoration: underline; text-decoration-color: var(--gold-deep); text-decoration-thickness: 2px; text-underline-offset: .4em; }
+  .drop { position: relative; }
+  .drop svg { transition: transform .15s; }
+  .drop > button[aria-expanded='true'] svg { transform: rotate(180deg); }
+  .sub { display: none; border: 0; position: absolute; top: calc(100% + .5rem); left: 0; min-width: 21rem; padding: .5rem; background: #fff; border-radius: var(--radius); box-shadow: 0 18px 40px rgb(10 26 56 / .28); }
+  .drop > button[aria-expanded='true'] + .sub { display: block; }
+  .sub a { display: block; padding: .7rem .85rem; color: var(--ink); text-decoration: none; border-radius: 5px; }
+  .sub a:hover { background: var(--mist); text-decoration: none; }
+  .sub a[aria-current] { font-weight: 700; }
+  .act { display: flex; align-items: center; gap: .75rem; }
+  .act .login { color: var(--navy); background: #fff; border: 1.5px solid #8da1c6; }
+  .act .login:hover { background: var(--mist); }
+  .tel { margin-right: .5rem; color: var(--navy); text-decoration: none; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .act .btn { min-height: 2.75rem; padding-inline: 1.25rem; }
+  .toggle, .call { display: none; }
+  /* The links leave no room for the phone number on small laptops; every page also shows it lower down */
+  @media (min-width: 1161px) and (max-width: 1239px) { .tel { display: none; } .bar { gap: 1.25rem; } nav { gap: .75rem; } }
+  @media (min-width: 1161px) { .sub :focus-visible { outline-color: var(--blue); } }
+  @media (max-width: 1160px) {
+    .bar { gap: .6rem; min-height: 4.25rem; }
+    .call { display: inline-flex; margin-left: auto; min-height: 2.75rem; padding: .5rem 1.1rem; }
+    .logo img { width: 145px; }
+    .toggle { display: block; color: var(--navy); background: none; border: 1.5px solid #8da1c6; border-radius: var(--radius); padding: .5rem 1rem; min-height: 2.75rem; min-width: 5.25rem; font-weight: 600; }
+    nav { display: none; position: absolute; inset: 100% 0 auto; max-height: calc(100dvh - 4.25rem); overflow: auto; background: #fff; border-top: 1px solid var(--line); padding: 1rem var(--gutter) 2rem; }
+    .toggle[aria-expanded='true'] + nav { display: block; }
+    .links { display: block; }
+    .links > li { border-bottom: 1px solid var(--line); }
+    .links > li > a, .drop > button { width: 100%; justify-content: space-between; padding: 1rem 0; font-size: 1.125rem; }
+    .sub { position: static; background: none; box-shadow: none; min-width: 0; padding: 0 0 .75rem; }
+    .sub a { padding: .7rem 1rem; }
+    .sub a:hover { background: var(--mist); }
+    .act { flex-direction: column; align-items: stretch; margin-top: 1.5rem; text-align: center; }
+    .act .btn { min-height: 3.125rem; } .tel { margin: 0; padding: .5rem; }
+  }
+  @media (max-width: 345px) {
+    .logo img { width: 122px; }
+    .call { padding-inline: .8rem; }
+    .toggle { min-width: 4.6rem; padding-inline: .7rem; }
+  }
+</style>
+<script>
+  const toggle = document.querySelector<HTMLButtonElement>('.toggle')!;
+  const drop = document.querySelector<HTMLButtonElement>('.drop > button')!;
+  const set = (b: HTMLButtonElement, open: boolean) => b.setAttribute('aria-expanded', String(open));
+  const isOpen = (b: HTMLButtonElement) => b.getAttribute('aria-expanded') === 'true';
+  const main = document.querySelector('main')!;
+  const setMenu = (open: boolean) => { set(toggle, open); toggle.textContent = open ? 'Close' : 'Menu'; main.inert = open; };
+  toggle.addEventListener('click', () => setMenu(!isOpen(toggle)));
+  matchMedia('(min-width: 1161px)').addEventListener('change', () => { setMenu(false); set(drop, false); });
+  drop.parentElement!.addEventListener('focusout', (e) => {
+    const next = e.relatedTarget as Node | null;
+    if (next && !drop.parentElement!.contains(next)) set(drop, false);
+  });
+  drop.addEventListener('click', () => set(drop, !isOpen(drop)));
+  document.addEventListener('click', (e) => { if (!(e.target as Element).closest('.drop')) set(drop, false); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (isOpen(drop)) { set(drop, false); drop.focus(); }
+    else if (isOpen(toggle)) { setMenu(false); toggle.focus(); }
+  });
+</script>

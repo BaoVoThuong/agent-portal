@@ -1,0 +1,46 @@
+---
+import '@fontsource-variable/newsreader/opsz.css';
+import '@fontsource-variable/hanken-grotesk/index.css';
+import '../styles/global.css';
+import serif from '@fontsource-variable/newsreader/files/newsreader-latin-opsz-normal.woff2?url';
+import sans from '@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2?url';
+import type { ImageMetadata } from 'astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import Chat from '../components/Chat.astro';
+import Seo from '../components/Seo.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  noindex?: boolean;
+  /** Picture for link previews; the family photo when left out. */
+  image?: ImageMetadata;
+  /** Off on pages where the button would cover a form or slow down a claim. */
+  chat?: boolean;
+}
+const { title, description, noindex = false, image, chat = true } = Astro.props;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <Seo title={title} description={description} noindex={noindex} image={image} />
+    {[serif, sans].map((href) => <link rel="preload" as="font" type="font/woff2" crossorigin href={href} />)}
+    <slot name="head" />
+    <noscript><style is:inline>
+      html [data-panel][hidden] { display: block !important; } .tabbar { display: none !important; }
+      .sub { display: block !important; position: static !important; box-shadow: none !important; } .chat, .toggle { display: none !important; }
+      @media (max-width: 1160px) { .head { position: static !important; } #nav { display: block !important; position: static !important; } .bar { flex-wrap: wrap; } }
+    </style></noscript>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <Header />
+    <main id="main"><slot /></main>
+    <Footer />
+    {chat && <Chat />}
+  </body>
+</html>
+<script>import '../scripts/tabs';</script>

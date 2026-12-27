@@ -1,0 +1,53 @@
+---
+import Base from '../layouts/Base.astro';
+import PageHero from '../components/PageHero.astro';
+import RequestForm from '../components/RequestForm.astro';
+import FormEmbed from '../components/FormEmbed.astro';
+import { ownForms } from '../data/requests';
+import { site } from '../data/site';
+---
+<Base title="Get a quote" description="Tell us what you want to cover and an agent at Excel Planning Solutions in Houston will review your request and contact you with options." chat={false}>
+  <PageHero title="Get a quote" lead="Fill in the form. An agent will look it over and contact you with options."><div class="btns"><a class="btn btn-line" href={site.phoneHref}>Rather talk? Call {site.phone}</a></div></PageHero>
+  <section class="over">
+    <div class="wrap layout">
+      <div class="form panel">
+        {ownForms ? <RequestForm kind="quote" /> : <FormEmbed src={site.quoteFormHref} title="Quote form" />}
+      </div>
+      <aside class="side stack" aria-label="About your quote">
+        <h2>What happens next</h2>
+        <p>An agent reviews your request and contacts you with options. You choose what fits.</p>
+        <p>Please leave out Social Security and bank or card numbers. Your agent will tell you if anything else is needed.</p>
+
+        <h2>What to have ready</h2>
+        <dl class="ready">
+          <div><dt>Auto</dt><dd>The year, make and model of each vehicle.</dd></div>
+          <div><dt>Home</dt><dd>The property address and what year the house was built.</dd></div>
+          <div><dt>Health and life</dt><dd>Names and birth dates for everyone who needs coverage.</dd></div>
+        </dl>
+
+        <h2>Prefer to talk?</h2>
+        <div class="btns">
+          <a class="btn btn-line" href={site.phoneHref}>Call {site.phone}</a>
+          <a class="btn btn-line" href={site.bookingHref}>Book a call</a>
+        </div>
+      </aside>
+    </div>
+  </section>
+</Base>
+<style>
+  .over { position: relative; padding-bottom: var(--section); background: linear-gradient(var(--navy) 7rem, #fff 7rem); }
+  .form { border: 0; border-radius: var(--radius-lg); box-shadow: 0 16px 44px rgb(10 25 53 / .16); }
+  .side { padding-top: 8.5rem; }
+  @media (max-width: 959px) { .side { padding-top: 0; } }
+  .layout { display: grid; gap: 3rem; grid-template-columns: minmax(0, 1fr); }
+  .side h2 { font-size: 1.375rem; letter-spacing: -0.01em; }
+  .side h2:not(:first-child) { margin-top: 2rem; }
+  .ready { border-top: 1px solid var(--line); }
+  .ready div { padding-block: 0.9rem; border-bottom: 1px solid var(--line); }
+  .ready dt { font-weight: 650; color: var(--navy); }
+  .ready dd { color: var(--muted); }
+  .side .btns { margin-top: 1rem; }
+  @media (min-width: 960px) { .layout { grid-template-columns: minmax(0, 1fr) 22rem; gap: 4rem; align-items: start; } }
+  @media (max-width: 700px) { .over { background: linear-gradient(var(--navy) 4rem, #fff 4rem); } }
+  @media (max-width: 760px) { .layout { gap: 2rem; } .side h2:not(:first-child) { margin-top: 1.4rem; } .ready div { padding-block: .65rem; } }
+</style>

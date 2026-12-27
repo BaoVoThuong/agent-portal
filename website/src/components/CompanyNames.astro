@@ -1,0 +1,25 @@
+---
+/** Company tiles. Logos are sized to the same visual weight; a company without a logo file shows its name. */
+import { Image } from 'astro:assets';
+import type { Company } from '../data/companies';
+interface Props { items: Company[] }
+const files = import.meta.glob<{ default: ImageMetadata }>('../assets/carriers/*.{png,svg,webp}', { eager: true });
+const byName = Object.fromEntries(Object.entries(files).map(([p, m]) => [p.split('/').pop()!.replace(/\.\w+$/, ''), m.default]));
+const items = Astro.props.items.map((c) => {
+  const img = c.logo ? byName[c.logo] : undefined;
+  if (!img) return { ...c, img: undefined, w: 0 };
+  const r = img.width / img.height;
+  return { ...c, img, w: Math.round(Math.min(Math.sqrt(5000 * r), 146, 58 * r)) };
+}).sort((a, b) => Number(!a.img) - Number(!b.img));
+---
+<ul class="tiles" role="list">{items.map((c) => (
+  <li><a href={`/companies#${c.id}`}>{c.img ? <Image src={c.img} alt={c.name} width={Math.min(c.img.width, c.w * 3)} style={`width:${c.w}px`} /> : <span>{c.name}</span>}</a></li>
+))}</ul>
+<style>
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: .75rem; margin: 0; padding: 0; list-style: none; }
+  a { display: grid; place-items: center; height: 6.25rem; padding: .75rem; text-align: center; text-decoration: none; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); transition: border-color .15s, box-shadow .15s; }
+  a:hover { border-color: #8da1c6; box-shadow: 0 6px 18px rgb(10 25 53 / .1); }
+  img { height: auto; max-width: 100%; }
+  span { font-size: 1.125rem; font-weight: 700; line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; }
+  @media (max-width: 600px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; } a { height: 5.5rem; } span { font-size: 1.0625rem; } img { scale: .9; } }
+</style>

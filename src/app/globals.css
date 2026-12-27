@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* The marketing website in website/ is a separate project: keep its classes out of the portal CSS. */
+@source not "../../website";
 
 :root {
   --background: #ffffff;

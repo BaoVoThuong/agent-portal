@@ -1,0 +1,73 @@
+---
+import { getImage } from 'astro:assets';
+import { site } from '../data/site';
+import type { ImageMetadata } from 'astro';
+import ogSource from '../assets/photos/family.jpg';
+
+interface Props { title: string; description: string; noindex?: boolean; image?: ImageMetadata }
+const { title, description, noindex, image = ogSource } = Astro.props;
+
+const suffix = ' | Excel Planning Solutions';
+const fullTitle = title.includes('Excel Planning Solutions') ? title : title + suffix;
+
+const origin = (Astro.site ?? new URL(Astro.url.origin)).origin;
+let path = Astro.url.pathname.replace(/\.html$/, '').replace(/\/index$/, '').replace(/\/+$/, '');
+if (path === '') path = '/';
+const canonical = new URL(path, origin).href;
+
+const og = await getImage({ src: image, width: 1200, height: 630, fit: 'cover', format: 'jpg' });
+const ogUrl = new URL(og.src, origin).href;
+
+const zip = site.city.match(/\d{5}$/)?.[0];
+const cityName = site.city.split(',')[0];
+const region = site.city.match(/,\s*([A-Z]{2})/)?.[1];
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'InsuranceAgency',
+  '@id': origin + '/#agency',
+  logo: new URL('/apple-touch-icon.png', origin).href,
+  areaServed: { '@type': 'City', name: 'Houston' },
+  name: site.name,
+  url: origin + '/',
+  telephone: site.phoneHref.slice(4),
+  email: site.email,
+  image: ogUrl,
+  address: {
+    '@type': 'PostalAddress',
+    streetAddress: site.street,
+    addressLocality: cityName,
+    addressRegion: region,
+    postalCode: zip,
+    addressCountry: 'US',
+  },
+  sameAs: site.social.map((s) => s.href),
+};
+const jsonLdText = JSON.stringify(jsonLd).replace(/</g, '\\u003c');
+---
+<title>{fullTitle}</title>
+<meta name="description" content={description} />
+{noindex && <meta name="robots" content="noindex" />}
+{!noindex && <link rel="canonical" href={canonical} />}
+<meta name="theme-color" content="#11284f" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="icon" href="/favicon.ico" sizes="48x48" />
+<link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
+
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content={site.name} />
+<meta property="og:locale" content="en_US" />
+<meta property="og:title" content={fullTitle} />
+<meta property="og:description" content={description} />
+<meta property="og:url" content={canonical} />
+<meta property="og:image" content={ogUrl} />
+<meta property="og:image:alt" content={site.name} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content={fullTitle} />
+<meta name="twitter:description" content={description} />
+<meta name="twitter:image" content={ogUrl} />
+
+{!noindex && <script type="application/ld+json" set:html={jsonLdText} />}

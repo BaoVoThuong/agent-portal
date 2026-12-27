@@ -1,0 +1,225 @@
+---
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import Base from '../../layouts/Base.astro';
+import PageHero from '../../components/PageHero.astro';
+import QuoteBand from '../../components/QuoteBand.astro';
+import LogoStrip from '../../components/LogoStrip.astro';
+import CoverGrid from '../../components/CoverGrid.astro';
+import { companiesFor, inGroup, ranked } from '../../data/companies';
+import { planHref, planPages } from '../../data/planPages';
+import benefits from '../../data/benefits.json';
+import { site, lines, proof } from '../../data/site';
+import { coverage } from '../../data/coverage';
+import { glance } from '../../data/glance';
+
+export function getStaticPaths() {
+  return lines.map((l) => ({ params: { slug: l.slug }, props: { slug: l.slug } }));
+}
+const { slug } = Astro.props;
+const c = coverage[slug];
+const g = glance[slug];
+const isHealth = slug === 'health-insurances';
+const photos = import.meta.glob<{ default: ImageMetadata }>('../../assets/photos/*.jpg', { eager: true });
+const photo = c.photo && photos[`../../assets/photos/${c.photo}.jpg`].default;
+/* The notice hides itself in the browser once the date passes, with no redeploy. */
+const openUntil = '2027-01-16T00:00:00-06:00';
+const openEnrollment = isHealth && new Date() < new Date(openUntil);
+const crumbLd = JSON.stringify({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [
+  { '@type': 'ListItem', position: 1, name: 'Insurance', item: new URL('/insurances', Astro.site).href },
+  { '@type': 'ListItem', position: 2, name: c.title },
+] });
+const faqLd = JSON.stringify({
+  '@context': 'https://schema.org', '@type': 'FAQPage',
+  mainEntity: g.faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+}).replace(/</g, '\\u003c');
+
+/* Health plan facts as in companies.astro: plan count, and the lowest price at 40 (never Catastrophic) */
+type P = { level: string; price: Record<string, number> };
+const lists = benefits.companies as unknown as Record<string, P[]>;
+const planFacts = new Map(Object.entries(planPages).map(([key, id]) => [id, { n: lists[key].length, from: Math.min(...lists[key].filter((p) => p.level !== 'Catastrophic').map((p) => p.price['40'])) }]));
+const total = [...planFacts.values()].reduce((a, f) => a + f.n, 0);
+const logos = import.meta.glob<{ default: ImageMetadata }>('../../assets/carriers/*.png', { eager: true });
+const logoOf = (f?: string) => (f ? logos[`../../assets/carriers/${f}.png`]?.default : undefined);
+const logoW = (img: ImageMetadata) => { const r = img.width / img.height; return Math.round(Math.min(Math.sqrt(4600 * r), 132, 48 * r)); };
+const compare = isHealth
+  ? [...inGroup('health')].filter((x) => planFacts.has(x.id)).sort((a, b) => planFacts.get(a.id)!.from - planFacts.get(b.id)!.from)
+      .map((x) => ({ co: x, f: planFacts.get(x.id)!, img: logoOf(x.logo) }))
+  : [];
+const more = isHealth ? [...inGroup('health')].filter((x) => !planFacts.has(x.id)) : [];
+/* Logo row under the photo: the companies for this page, most used first. Life and retirement show everyone, life companies first. */
+const own = slug === 'life-insurances' || c.bookingOnly ? [] : ranked.filter((x) => companiesFor(slug).includes(x));
+const strip = own.length ? own : [...ranked].sort((a, b) => Number(b.lines.includes('life')) - Number(a.lines.includes('life')));
+const nums = [[proof.clients, 'clients'], ...({
+  'homeowners-insurance': [[proof.home, 'home policies']], 'auto-insurance': [[proof.auto, 'car policies']], 'health-insurances': [[proof.households, 'households']],
+}[slug] ?? []), [String(strip.length), own.length ? 'companies' : 'companies in all']];
+---
+<Base title={c.metaTitle} description={c.metaDescription} image={photo}>
+  <script slot="head" type="application/ld+json" set:html={faqLd} />
+  <script slot="head" type="application/ld+json" set:html={crumbLd} />
+  <div class="first">
+  <PageHero title={c.title} lead={g.lead} image={photo} alt={c.photoAlt} full>
+    <div class="btns">
+      {c.bookingOnly
+        ? <><a class="btn btn-gold" href={site.bookingHref}>Book a call</a><a class="btn btn-line" href={site.phoneHref}>Call {site.phone}</a></>
+        : <><a class="btn btn-gold" href="/quote">Get a quote</a>{Astro.params.slug === 'health-insurances' && <a class="btn btn-line" href="/plans">Compare 2027 plans</a>}{!isHealth && <a class="btn btn-line" href={site.phoneHref}>Call {site.phone}</a>}</>}
+    </div>
+    <ul class="nums" role="list">{nums.map(([n, t]) => <li><b>{n}</b><span>{t}</span></li>)}</ul>
+  </PageHero>
+  <LogoStrip list={strip} title={own.length ? 'Companies we compare' : undefined} />
+  </div>
+
+  {isHealth && compare.length > 0 && (
+    <section class="band on-navy screen" id="prices">
+      <div class="wrap">
+        {openEnrollment && <p class="date" data-until={openUntil}>Enroll for 2027 by January 15. After that you need a life event, such as losing coverage or moving.</p>}
+        <h2>Compare {total} plans for 2027</h2>
+        <ul class="cards" role="list">
+          {compare.map(({ co, f, img }) => (
+            <li>
+              <a class="card" href={planHref(co.id)}>
+                <span class="lg">{img ? <Image src={img} alt={co.name} width={Math.min(img.width, logoW(img) * 3)} style={`width:${logoW(img)}px`} /> : <span class="nm">{co.name}</span>}</span>
+                <span class="from">from <b>${Math.round(f.from)}</b> a month</span>
+                <span class="cnt">{f.n} {f.n === 1 ? 'plan' : 'plans'}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+        <p class="fine">2027 prices in Harris County, Texas, for one adult aged 40, no tobacco, before any tax credit.{more.length > 0 && ` We also work with ${more.map((x) => x.name).join(' and ')}.`}</p>
+        <a class="btn btn-gold" href="/plans">Compare all plans</a>
+      </div>
+    </section>
+  )}
+
+  <section class="section grids screen" id="compare">
+    <div class="wrap">
+      {g.grids.length === 1
+        ? <div id={g.grids[0].id}><CoverGrid grid={g.grids[0]} /></div>
+        : <div data-tabs>
+            <div class="tabbar tb" aria-label="Compare">{g.grids.map((x, i) => <a href={`#${x.id}`} aria-selected={i === 0 ? 'true' : undefined}>{x.tab}</a>)}</div>
+            {g.grids.map((x, i) => <div id={x.id} data-panel hidden={i > 0}><CoverGrid grid={x} /></div>)}
+          </div>}
+    </div>
+  </section>
+
+  <div class="pair">
+  <section class="section mist facts">
+    <div class="wrap">
+      <ul class="know" role="list">
+        {g.know.map((k) => <li><p class="big">{k.big}</p><p class="txt">{k.text}</p></li>)}
+      </ul>
+    </div>
+  </section>
+
+
+  <section class="section">
+    <div class="wrap split">
+      <div>
+        <h2>Common questions</h2>
+        <div class="faqs">
+          {g.faqs.map((f) => <details><summary>{f.q}</summary><p>{f.a}</p></details>)}
+        </div>
+      </div>
+      <div class="ready">
+        <h2>{c.readyTitle}</h2>
+        <ul>{c.ready.map((r) => <li><span class="ck" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span><span>{r}</span></li>)}</ul>
+      </div>
+    </div>
+  </section>
+
+  </div>
+
+  {c.bookingOnly
+    ? <QuoteBand title={c.bandTitle} text={c.bandText} bookingOnly />
+    : <QuoteBand title={c.bandTitle} text={c.bandText} />}
+</Base>
+<script>
+  document.querySelectorAll<HTMLElement>('[data-until]').forEach((e) => { if (Date.now() >= Date.parse(e.dataset.until!)) e.hidden = true; });
+</script>
+
+<style>
+  .first { display: flex; flex-direction: column; min-height: calc(100svh - 5rem); }
+  .nums { display: flex; gap: clamp(1.25rem, 2.6vw, 2.5rem); margin: 2.25rem 0 0; padding: 1.5rem 0 0; list-style: none; border-top: 1px solid var(--navy-line); }
+  .nums b { display: block; font-family: var(--serif); font-size: clamp(1.6rem, 2.8vw, 2.4rem); font-weight: 550; line-height: 1.05; letter-spacing: -.02em; color: var(--gold); }
+  .nums span { display: block; margin-top: .3rem; font-size: 1rem; line-height: 1.3; color: var(--on-navy); }
+  @media (max-width: 1160px) { .first { min-height: calc(100svh - 4.25rem); } }
+  @media (max-width: 860px) { .nums { justify-content: space-between; margin-top: 1.35rem; padding-top: 1.1rem; } .nums span { font-size: .9375rem; } .first .btns .btn-line { display: none; } }
+  /* On a computer each part fills one screen under the header */
+  @media (min-width: 900px) and (min-height: 620px) {
+    .screen, .pair { min-height: calc(100svh - 5rem); }
+    .screen { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; scroll-margin-top: -1rem; }
+    .screen.screen { padding-block: 1.75rem; }
+    .pair { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; } .pair > :last-child { display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+    .pair > .section { padding-block: clamp(1.75rem, 4vh, 4rem); }
+    .ready { padding: 1.5rem 2rem; } .ready ul { margin-block: .75rem 0; } .ready li { padding-block: .5rem; font-size: 1rem; }
+    .tb { margin-bottom: clamp(1.25rem, 3vh, 2.5rem) !important; }
+    .band h2 { margin-bottom: 1.5rem !important; }
+  }
+  .band { padding-block: var(--section); }
+  .band h2 { margin-bottom: 2rem; }
+  .date { max-width: none; margin-bottom: 1.75rem; padding: .25rem 0 .25rem 1.1rem; border-left: 3px solid var(--gold); font-size: 1.0625rem; color: var(--white); }
+  .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
+  .band .cards a.card { display: grid; justify-items: center; align-content: start; gap: .25rem; height: 100%; padding: 1.25rem 1rem 1.35rem; border-radius: var(--radius-lg); background: var(--white); color: var(--navy); text-align: center; text-decoration: none; transition: transform .15s, box-shadow .15s; }
+  .band .cards a.card:hover { transform: translateY(-3px); box-shadow: 0 10px 26px rgb(10 25 53 / .35); }
+  .lg { display: grid; place-items: center; width: 100%; height: 4.25rem; margin-bottom: .6rem; padding-bottom: .75rem; border-bottom: 1px solid var(--line); }
+  .lg img { height: auto; max-width: 100%; }
+  .nm { font-size: 1.0625rem; font-weight: 700; line-height: 1.2; }
+  .from { font-size: .9375rem; line-height: 1.3; color: var(--muted); }
+  .from b { font-size: 1.75rem; font-weight: 750; line-height: 1.1; color: var(--navy); font-variant-numeric: tabular-nums; }
+  .cnt { font-size: .9375rem; font-weight: 650; color: var(--navy); }
+  .fine { max-width: none; margin-top: 1.5rem; margin-bottom: 1.5rem; color: var(--on-navy); font-size: .9375rem; }
+  @media (max-width: 760px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; } .from b { display: block; font-size: 1.6rem; } .band .btn { width: 100%; } }
+
+  .grids { padding-bottom: calc(var(--section) * .8); }
+  .tb { gap: 0 2rem; margin-bottom: 3rem; border-bottom: 1px solid var(--line); }
+  .tb a { min-height: 3.25rem; margin-bottom: -1px; padding: .5rem 0; background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0; font-size: 1.125rem; color: var(--muted); }
+  .tb a:hover { color: var(--navy); }
+  .tb a[aria-selected=true] { background: none; border-color: var(--gold-deep); color: var(--navy); }
+
+  .know { display: grid; margin: 0; padding: 0; list-style: none; }
+  .know li { padding-block: 1.75rem; }
+  .know li + li { border-top: 1px solid var(--line); }
+  .know li:first-child { padding-top: 0; }
+  .know li:last-child { padding-bottom: 0; }
+  .big { max-width: none; font-family: var(--serif); font-optical-sizing: auto; font-weight: 550; font-size: 2.75rem; line-height: 1.05; letter-spacing: -.025em; color: var(--navy); overflow-wrap: normal; }
+  .txt { margin-top: .85rem; max-width: 34ch; font-size: 1.0625rem; line-height: 1.5; color: var(--muted); }
+  @media (min-width: 761px) {
+    .big { font-size: clamp(1.8rem, 3.6vw, 3.5rem); }
+    .know { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .know li { padding: 0 clamp(1.25rem, 3vw, 2.5rem); }
+    .know li + li { border-top: 0; border-left: 1px solid var(--line); }
+    .know li:first-child { padding-left: 0; }
+    .know li:last-child { padding-right: 0; }
+  }
+
+  .split { display: grid; gap: 3rem; align-items: start; }
+  @media (min-width: 900px) { .split { grid-template-columns: 7fr 5fr; gap: 5rem; } }
+  .ready { padding: clamp(1.75rem, 3vw, 2.75rem); border-radius: var(--radius-lg); background: var(--mist); }
+  .ready h2 { font-size: 1.875rem; }
+  .ready ul { list-style: none; margin: 1.25rem 0; padding: 0; }
+  .ready li { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: .85rem; padding: .85rem 0; border-top: 1px solid var(--line); }
+  .ck { display: grid; place-items: center; width: 1.5rem; height: 1.5rem; margin-top: .1rem; border-radius: 50%; background: var(--navy); color: var(--gold); }
+  .ck svg { width: .8rem; height: .8rem; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .faqs { margin-top: 1.75rem; }
+  details { border-top: 1px solid var(--line); }
+  details:last-child { border-bottom: 1px solid var(--line); }
+  summary { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; min-height: 3.75rem; padding: .9rem 0; font-size: 1.125rem; font-weight: 650; line-height: 1.35; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: ''; flex: none; width: .6rem; height: .6rem; margin-right: .35rem; border: solid var(--navy); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); transition: transform .15s; }
+  details[open] summary::after { transform: rotate(225deg) translate(-2px, -2px); }
+  details p { padding-bottom: 1.4rem; color: var(--muted); }
+  @media (max-width: 760px) {
+    .date { margin-bottom: 1.1rem; font-size: .9375rem; } .band h2 { margin-bottom: 1rem; }
+    /* One company a line: logo, price, number of plans */
+    .cards { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
+    .band .cards a.card { grid-template-columns: 8rem minmax(0, 1fr); align-items: center; justify-items: end; gap: 0 1rem; padding: .55rem 1rem; border-radius: var(--radius); }
+    .lg { grid-row: 1 / 3; height: 2.9rem; margin: 0; padding: 0; border: 0; justify-items: start; } .lg img { max-height: 2.9rem; object-fit: contain; }
+    .from, .cnt { font-size: .875rem; } .from b { display: inline; font-size: 1.3125rem; } .cnt { font-weight: 500; color: var(--muted); }
+    .fine { margin-block: .9rem; font-size: .8125rem; line-height: 1.45; }
+    .tb { gap: 0 1.25rem; margin-bottom: 1.5rem; } .tb a { min-height: 2.75rem; font-size: 1rem; }
+    .know li, .know li:first-child, .know li:last-child { display: grid; grid-template-columns: 8.25rem minmax(0, 1fr); align-items: center; gap: 1rem; padding-block: 1rem; } .know li:first-child { padding-top: 0; } .know li:last-child { padding-bottom: 0; }
+    .big { font-size: 1.6rem; } .txt { margin: 0; font-size: .9375rem; line-height: 1.4; }
+    .split { gap: 1.75rem; } .faqs { margin-top: 1rem; } summary { min-height: 3.1rem; padding-block: .65rem; font-size: 1rem; }
+    .ready { padding: 1.25rem; } .ready h2 { font-size: 1.375rem; } .ready ul { margin: .75rem 0 0; } .ready li { padding-block: .6rem; }
+  }
+</style>

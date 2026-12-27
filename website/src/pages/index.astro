@@ -1,0 +1,190 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import About from '../components/About.astro';
+import HouseholdPicker from '../components/HouseholdPicker.astro';
+import LogoStrip from '../components/LogoStrip.astro';
+import { site } from '../data/site';
+import family from '../assets/photos/family.jpg';
+import home from '../assets/photos/home.jpg';
+import auto from '../assets/photos/auto.jpg';
+import health from '../assets/photos/health.jpg';
+import life from '../assets/photos/life.jpg';
+import retirement from '../assets/photos/retirement.jpg';
+import advisor from '../assets/photos/advisor.jpg';
+
+const cards = [
+  { cls: 'a', img: home, alt: 'White two-story house with a wide porch and green lawn', go: 'See home insurance', name: 'Home', text: 'The house, what is in it, water damage and umbrella liability.', href: '/insurance/homeowners-insurance' },
+  { cls: 'b', img: auto, alt: 'Driver with both hands on the wheel on a city highway at sunset', go: 'See auto insurance', name: 'Auto', text: 'Liability, collision, theft, hail and drivers with no insurance.', href: '/insurance/auto-insurance' },
+  { cls: 'c', img: health, alt: 'Mother on a sofa with two small children, looking at a tablet', go: 'See health insurance', name: 'Health', text: 'ACA plans, short-term medical, dental, vision and Medicare supplement.', href: '/insurance/health-insurances' },
+  { cls: 'd', img: life, alt: 'Parents holding their baby in a field at sunset', go: 'See life insurance', pos: '50% 12%', name: 'Life', text: 'Term or permanent coverage for the people who depend on you.', href: '/insurance/life-insurances' },
+  { cls: 'e', img: retirement, alt: 'Older man kissing his wife on the cheek at the beach', go: 'See planning', name: 'Retirement and college', text: 'Savings, annuities, college funding and mortgage protection.', href: '/insurance/tax-advantage-solutions' },
+];
+---
+<Base title="Excel Planning Solutions | Houston insurance agency" description="Houston insurance agency for home, auto, health and life insurance, plus retirement and college savings. Get a quote or book a call.">
+  <div class="first">
+  <section class="hero on-navy">
+    <div class="wrap">
+      <div class="copy">
+        <h1>Plan today,<br /><span>excel tomorrow.</span></h1>
+        <p class="lead">Home, auto, health and life insurance for Houston families. <span class="xl">We compare companies for you, help you choose, and help you report a claim when something happens.</span></p>
+        <div class="btns"><a class="btn btn-gold" href="/quote">Get a quote</a><a class="btn btn-line" href={site.phoneHref}>Call {site.phone}</a></div>
+      </div>
+      <div class="photo">
+        <span class="ring" aria-hidden="true"></span>
+        <div class="fam"><Image src={family} alt="Father with one child on his shoulders and another in his arms, in front of a white picket fence" widths={[400, 700, 1000, 1400]} sizes="(max-width: 900px) 120vw, 48rem" loading="eager" fetchpriority="high" /></div>
+        <div class="home"><Image src={home} alt="" widths={[300, 600]} sizes="(max-width: 900px) 40vw, 15rem" loading="eager" /></div>
+        <div class="auto"><Image src={auto} alt="" widths={[200, 400]} sizes="(max-width: 900px) 28vw, 10rem" loading="eager" /></div>
+      </div>
+    </div>
+  </section>
+
+  <LogoStrip />
+  </div>
+
+  <About />
+
+  <section class="section mist">
+    <div class="wrap">
+      <div class="intro"><h2>Not sure what you need? Start here</h2><p class="lead xl">Check what fits your family and see which coverages to ask about first.</p></div>
+      <HouseholdPicker />
+    </div>
+  </section>
+
+  <section class="section cover">
+    <div class="wrap">
+      <h2>Insurance we can help you with</h2>
+      <ul class="cards">
+        {cards.map((c) => (
+          <li class={c.cls}><a href={c.href}>
+            <div class="im"><Image src={c.img} alt={c.alt} widths={[400, 800, 1200]} sizes={`(max-width: 700px) 100vw, ${'ab'.includes(c.cls) ? 50 : 33}vw`} style={c.pos && `object-position:${c.pos}`} /></div>
+            <h3>{c.name}</h3><p>{c.text}</p><span class="go">{c.go}</span>
+          </a></li>
+        ))}
+      </ul>
+      <p class="biz"><strong>Own a business?</strong> We also help insure shops, offices, contractors and work vehicles. <a href="/insurance/business-insurance">See business insurance</a></p>
+    </div>
+  </section>
+
+  <section class="section mist">
+    <div class="wrap how">
+      <div class="pair"><Image src={advisor} alt="Two women talking across a desk with a laptop and notes" widths={[500, 900, 1300]} sizes="(max-width: 900px) 100vw, 50vw" /></div>
+      <div>
+        <h2>How a quote works</h2>
+        <ol class="steps">
+          <li><h3>Tell us what you need covered</h3><p>Use the quote form, or call and answer a few questions.</p></li>
+          <li><h3>An agent compares companies</h3><p>They look at your situation, your budget and what each policy leaves out.</p></li>
+          <li><h3>You choose</h3><p>Ask anything first. We want you to understand the coverage before you sign.</p></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="section on-navy">
+    <div class="wrap close">
+      <div class="stack">
+        <h2>Talk to someone in Houston</h2>
+        <p class="lead">Book a 30-minute call, or send us your details and an agent will follow up.</p>
+        <div class="btns"><a class="btn btn-gold" href={site.bookingHref}>Book a call</a><a class="btn btn-line" href="/contact">Send a message</a></div>
+        <address><a href={site.mapHref}>{site.street}, {site.city}</a><br /><a href={`mailto:${site.email}`}>{site.email}</a></address>
+      </div>
+      <div class="stack claim">
+        <h2>Need to file a claim?</h2>
+        <p class="lead">Call us and we'll walk you through the paperwork, for your car, your home or another policy.</p>
+        <p class="num"><a href={site.phoneHref}>{site.phone}</a></p>
+        <p>{site.claimsHours}. <a href="/file-a-claim">What to do first, and after hours</a></p>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  /* Hero: deep navy, copy left, arched photo collage right, rising from the bottom edge */
+  .hero { position: relative; overflow: hidden; background: var(--navy-deep); }
+  .hero .wrap { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, .88fr); column-gap: clamp(2rem, 5vw, 5rem); height: 100%; }
+  /* Hero and logo row together fill the screen below the header */
+  .first { display: grid; grid-template-rows: minmax(28.4rem, 1fr) auto; min-height: calc(100svh - 5rem); }
+  .copy { align-self: center; padding-block: 3rem; }
+  h1 { font-size: clamp(3rem, 6vw, 5.75rem); line-height: 1; letter-spacing: -.03em; }
+  h1 span { color: var(--gold); white-space: nowrap; }
+  .hero .lead { margin-top: 1.75rem; max-width: 31rem; }
+  .hero .btns { margin-top: 2.5rem; }
+
+  .photo { position: relative; align-self: stretch; }
+  .fam, .ring { position: absolute; top: 2.5rem; right: 6%; bottom: 0; width: 66%; border-radius: 999px 999px 0 0; }
+  .fam { z-index: 1; overflow: hidden; }
+  .fam img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+  .ring { bottom: -1.25rem; border: 1px solid var(--gold); border-bottom: 0; transform: translate(1.25rem, -1.25rem); }
+  .home, .auto { position: absolute; z-index: 2; overflow: hidden; }
+  .home { left: 0; bottom: 3rem; width: 44%; aspect-ratio: 4 / 3; border-radius: var(--radius-lg); box-shadow: 0 0 0 6px var(--navy-deep); }
+  .auto { left: 5%; top: 7%; width: 29%; aspect-ratio: 1; border-radius: 50%; box-shadow: 0 0 0 6px var(--navy-deep), 0 0 0 7px var(--gold); }
+  .home img, .auto img { width: 100%; height: 100%; object-fit: cover; }
+
+  .cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2.75rem 1.5rem; margin-top: 2.5rem; }
+  .a, .b { grid-column: span 3; } .c, .d, .e { grid-column: span 2; }
+  .cards a { display: block; color: inherit; text-decoration: none; }
+  .im { overflow: hidden; border-radius: var(--radius-lg); aspect-ratio: 4 / 3; margin-bottom: 1.1rem; }
+  .a .im, .b .im { aspect-ratio: 16 / 9; }
+  .im img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s ease-out; }
+  .cards a:hover img { transform: scale(1.03); }
+  .cards h3 { font-size: 1.5rem; }
+  .cards p { color: var(--muted); margin-top: .25rem; }
+  .go { display: inline-block; margin-top: .6rem; font-weight: 650; color: var(--navy); text-decoration: underline; text-decoration-color: var(--gold-deep); text-decoration-thickness: 2px; text-underline-offset: .24em; }
+  .cards a:hover .go { text-decoration-color: currentColor; }
+
+  .biz { max-width: none; margin-top: 3rem; padding: 1.35rem 1.6rem; background: var(--mist); border-radius: var(--radius-lg); font-size: 1.125rem; }
+
+  .how { display: grid; grid-template-columns: 5fr 7fr; gap: clamp(2.5rem, 6vw, 5.5rem); align-items: center; }
+  .pair img { width: 100%; aspect-ratio: 1; object-position: 88% 50%; object-fit: cover; border-radius: var(--radius-lg); }
+  .steps { counter-reset: s; margin-top: 2rem; }
+  .steps li { counter-increment: s; display: grid; grid-template-columns: 4rem 1fr; padding-block: 1.4rem; border-top: 1px solid var(--line); }
+  .steps li::before { content: counter(s); grid-row: span 2; display: grid; place-items: center; width: 2.6rem; height: 2.6rem; border: 2px solid var(--gold); border-radius: 50%; font-size: 1.125rem; font-weight: 700; color: var(--navy); }
+  .steps p { color: var(--muted); margin-top: .25rem; }
+  .close { display: grid; grid-template-columns: 1fr 1fr; gap: 3.5rem 0; }
+  .close > :first-child { padding-right: clamp(2rem, 5vw, 5rem); }
+  .claim { padding-left: clamp(2rem, 5vw, 5rem); border-left: 1px solid var(--navy-line); }
+  .num { white-space: nowrap; }
+  .on-navy .num a { color: var(--gold); font-size: clamp(2.1rem, 4.1vw, 3.35rem); font-weight: 650; letter-spacing: -.01em; line-height: 1.1; text-decoration: none; font-variant-numeric: tabular-nums; }
+  .on-navy .num a:hover { text-decoration: underline; text-decoration-thickness: 3px; }
+  address { font-style: normal; line-height: 1.9; }
+  .close .btns { margin-block: 1.75rem; }
+
+  /* Tall, wide screens: the photos use the empty space at the right */
+  @media (min-width: 1600px) and (min-height: 900px) {
+    .photo { margin-right: -10rem; } .fam, .ring { width: 72%; } .fam img { object-position: 44% 30%; } .home { left: 2%; width: 40%; } .auto { left: 2%; top: 5%; width: 25%; }
+  }
+  @media (max-width: 1160px) { .first { min-height: calc(100svh - 4.25rem); } }
+  @media (max-width: 900px) {
+    .first { display: block; min-height: 0; }
+    .hero .wrap { grid-template-columns: minmax(0, 1fr); }
+    .copy { padding-block: 3rem 2.5rem; }
+    .photo { width: 100%; max-width: 36rem; height: clamp(18rem, 82vw, 30rem); justify-self: center; }
+    .how, .close { grid-template-columns: 1fr; }
+    .close > :first-child { padding: 0; }
+    .claim { padding: 3rem 0 0; border-left: 0; border-top: 1px solid var(--navy-line); }
+    .pair img { aspect-ratio: 3 / 2; }
+  }
+  @media (max-width: 760px) {
+    /* First screen: words, photo and the logo row, nothing cut off */
+    .first { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: min(calc(100svh - 4.25rem), 48rem); }
+    .hero .wrap { grid-template-rows: auto minmax(15rem, 1fr); }
+    .copy { padding-block: 1.75rem 1rem; } .hero .lead { margin-top: .9rem; } .xl { display: none; } .hero .btns { margin-top: 1.25rem; }
+    .photo { height: auto; min-height: 15rem; } .fam, .ring { top: 1.5rem; width: 60%; } .home { bottom: 1.5rem; }
+    /* Photo tiles with the name on them */
+    .cards { grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: 1.1rem; }
+    .cards > li { grid-column: auto; } .cards > .e { grid-column: 1 / -1; }
+    .cards a { position: relative; overflow: hidden; height: 9.5rem; border-radius: var(--radius-lg); }
+    .cards .im { height: 100%; margin: 0; aspect-ratio: auto; border-radius: 0; } .cards .im::after { content: ''; position: absolute; inset: 30% 0 0; background: linear-gradient(transparent, rgb(10 25 53 / .88)); }
+    .cards h3 { position: absolute; inset: auto .9rem .7rem; z-index: 1; font-size: 1.1875rem; color: #fff; }
+    .cards p, .cards .go { display: none; }
+    .biz { margin-top: .6rem; padding: .9rem 1rem; font-size: 1rem; }
+    .pair { display: none; } .steps { margin-top: 1rem; } .steps li { grid-template-columns: 3.25rem 1fr; padding-block: .8rem; } .steps li::before { width: 2.25rem; height: 2.25rem; font-size: 1rem; } .steps p { font-size: .9375rem; line-height: 1.4; }
+    .close { gap: 1.75rem 0; } .close .btns { margin-block: 1.1rem; } .claim { padding-top: 1.75rem; } .claim .lead { display: none; }
+    address { font-size: .9375rem; }
+  }
+  @media (max-width: 480px) {
+    h1 { font-size: clamp(2.25rem, 11.6vw, 3rem); }
+    .home { box-shadow: 0 0 0 4px var(--navy-deep); }
+    .auto { box-shadow: 0 0 0 4px var(--navy-deep), 0 0 0 5px var(--gold); }
+  }
+</style>

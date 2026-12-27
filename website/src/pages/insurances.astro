@@ -1,0 +1,97 @@
+---
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import PageHero from '../components/PageHero.astro';
+import QuoteBand from '../components/QuoteBand.astro';
+import { site, lines } from '../data/site';
+
+const photos = import.meta.glob<{ default: ImageMetadata }>('../assets/photos/*.jpg', { eager: true });
+const p = (k: string) => photos[`../assets/photos/${k}.jpg`].default;
+
+const items = [
+  {
+    slug: 'homeowners-insurance', photo: 'home', alt: 'White two-story house with a wide porch and green lawn',
+    title: 'Home insurance',
+    text: 'Pays to repair or rebuild your house and replace your belongings after a covered loss. It also covers your liability if someone is hurt on your property.',
+    diff: 'Flood is normally a separate policy. Ask us about it in Houston.',
+    cta: 'About home insurance',
+  },
+  {
+    slug: 'auto-insurance', photo: 'auto', alt: 'Driver with both hands on the wheel on a city highway at sunset',
+    title: 'Auto insurance',
+    text: 'Liability pays for damage and injuries you cause. Collision and comprehensive pay to fix or replace your own vehicle.',
+    diff: 'Texas drivers must carry liability coverage. Uninsured driver coverage is on the policy unless you reject it in writing.',
+    cta: 'About auto insurance',
+  },
+  {
+    slug: 'health-insurances', photo: 'health', alt: 'Mother on a sofa with two small children, looking at a tablet',
+    title: 'Health insurance',
+    text: 'ACA marketplace plans, short-term medical, dental and vision, and Medicare supplement plans.',
+    diff: 'Each type does a different job. Help with premiums depends on income and household.',
+    cta: 'About health insurance',
+  },
+  {
+    slug: 'life-insurances', photo: 'life', alt: 'Parents holding their baby in a field at sunset',
+    title: 'Life insurance',
+    text: 'Pays your family a lump sum if you die. Term covers a set number of years. Permanent lasts your lifetime and builds cash value.',
+    diff: 'Worth asking about if someone depends on your income.',
+    cta: 'About life insurance',
+  },
+  {
+    slug: 'business-insurance', photo: 'advisor', alt: 'Two women talking across a desk with a laptop and notes',
+    title: 'Business insurance',
+    text: 'General liability, property and equipment, work vehicles, and packages for small businesses.',
+    diff: 'Leases and contracts often list the limits you need. Send us that page first.',
+    cta: 'About business insurance',
+  },
+  {
+    slug: 'tax-advantage-solutions', photo: 'retirement', alt: 'Older man kissing his wife on the cheek at the beach',
+    title: 'Retirement and college savings',
+    text: 'Saving for retirement, paying for college, mortgage protection and annuities. We talk through the options on a call.',
+    diff: 'This is planning, not a policy you quote online. We do not give tax or legal advice.',
+    cta: 'About planning',
+  },
+];
+const icon = ['house', 'car', 'stethoscope', 'hand-heart', 'store', 'piggy-bank'];
+const href = (slug: string) => lines.find((l) => l.slug === slug)!.href;
+---
+<Base title="Insurance we offer in Houston, TX" description="Home, auto, health and life insurance, plus retirement and college savings, from a Houston agency. See how each one differs.">
+  <PageHero title="Insurance and planning" lead="Pick one to see what it covers." />
+
+  <section class="section pickone">
+    <div class="wrap over" data-tabs>
+      <div class="tabbar" aria-label="Types of insurance">{items.map((it, i) => <a href={`#${it.slug}`} aria-selected={i === 0 ? 'true' : undefined}><Icon name={icon[i]} />{it.title}</a>)}</div>
+      <div class="panels on-navy">
+        {items.map((it, i) => (
+          <div class="item" id={it.slug} data-panel hidden={i > 0}>
+            <Image src={p(it.photo)} alt={it.alt} widths={[500, 900, 1300]} sizes="(max-width: 999px) 100vw, 480px" style={it.photo === 'life' ? 'object-position:50% 12%' : undefined} />
+            <div class="stack">
+              <h2>{it.title}</h2>
+              <p class="lead">{it.text}</p>
+              <p>{it.diff}</p>
+              <div class="btns"><a class="btn btn-gold" href={href(it.slug)}>{it.cta}</a></div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <QuoteBand />
+</Base>
+
+<style>
+  .over { display: grid; gap: 1.25rem; } .panels { overflow: hidden; border-radius: var(--radius-lg); }
+  .item { display: grid; } .item img { width: 100%; height: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+  .item .stack { align-self: center; padding: clamp(1.75rem, 3.5vw, 3rem); } .item h2 { font-size: clamp(1.9rem, 3vw, 2.6rem); }
+  .btns { margin-top: 1.75rem; }
+  @media (min-width: 700px) { .item { grid-template-columns: 1fr 1fr; min-height: 30rem; } .item img { aspect-ratio: auto; } }
+  @media (min-width: 1000px) {
+    .pickone { padding-block: 2rem; } .item { min-height: clamp(24rem, calc(100svh - 24rem), 38rem); }
+    .over { grid-template-columns: 19rem 1fr; gap: 1.5rem; } .tabbar { flex-direction: column; flex-wrap: nowrap; }
+    .tabbar a { flex: 1; min-height: 4rem; padding-inline: 1.35rem; font-size: 1.125rem; gap: .9rem; }
+  }
+  @media (max-width: 699px) { .over { gap: .9rem; } .item img { aspect-ratio: 2 / 1; } .item .stack { padding: 1.25rem; } .btns { margin-top: 1.1rem; } }
+</style>

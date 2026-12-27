@@ -1,0 +1,40 @@
+---
+/** Comparison table. On phones each row becomes a block with its column names. */
+import type { Table } from '../data/plans';
+interface Props { table: Table; /** The tab panel around it already carries the id. */ nested?: boolean }
+const { table: t, nested } = Astro.props;
+const share = (s: string) => (t.id === 'metal-levels' ? s.match(/\d+/)?.[0] : undefined);
+---
+<div class="pt" id={nested ? undefined : t.id}>
+  <div class="intro"><h2>{t.title}</h2><p class="lead">{t.intro}</p></div>
+  {t.cols.length === 2
+    ? <dl class="two">{t.rows.map((r) => <div><dt>{r[0]}</dt><dd>{r[1]}</dd></div>)}</dl>
+    : <table>
+    <thead><tr>{t.cols.map((c) => <th scope="col">{c}</th>)}</tr></thead>
+    <tbody>{t.rows.map((r) => <tr>{r.map((x, i) => i === 0 ? <th scope="row">{x}</th> : <td><span class="k" aria-hidden="true">{t.cols[i]}</span>{i === 1 && share(x) ? <span class="meter"><b>{share(x)}%</b><i style={`--w:${share(x)}%`} /></span> : x}</td>)}</tr>)}</tbody>
+  </table>}
+  {t.note && <p class="muted note">{t.note}</p>}
+</div>
+<style>
+  .pt + .pt { margin-top: clamp(3.5rem, 6vw, 5.5rem); }
+  .intro { margin-bottom: 1.75rem; }
+  table { width: 100%; border-collapse: collapse; text-align: left; }
+  thead th { padding: .85rem 1.25rem; color: var(--navy); font-weight: 650; border-bottom: 2px solid var(--navy); }
+  tbody th, td { padding: 1.15rem 1.25rem; vertical-align: top; border-bottom: 1px solid var(--line); background: #fff; }
+  tbody th { width: 24%; font-family: var(--serif); font-size: 1.375rem; font-weight: 550; line-height: 1.2; letter-spacing: -.01em; }
+  table { background: #fff; border-radius: var(--radius-lg); overflow: hidden; } tbody tr:last-child > * { border-bottom: 0; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 0 3.5rem; margin: 0; }
+  .two div { padding-block: 1.25rem; border-top: 1px solid #bccbe0; } .two dd { margin: .3rem 0 0; }
+  dt { font-family: var(--serif); font-size: 1.375rem; font-weight: 550; line-height: 1.2; letter-spacing: -.01em; }
+  .meter { display: grid; gap: .5rem; min-width: 9rem; } .meter b { font-size: 1.5rem; line-height: 1; color: var(--navy); } .meter i { height: .6rem; border-radius: 1rem; background: linear-gradient(var(--gold), var(--gold)) 0 / var(--w) 100% no-repeat #dfe6f1; }
+  .k { display: none; } .note { margin-top: 1.1rem; }
+  @media (max-width: 720px) {
+    thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+    table { background: none; } table, tr, tbody th, td { display: block; width: auto; } table { overflow: visible; }
+    /* Swipe sideways through the options, with the next one peeking in */
+    tbody { display: flex; gap: .75rem; overflow-x: auto; scroll-snap-type: x mandatory; margin-inline: calc(-1 * var(--gutter)); padding: 0 var(--gutter) .75rem; scroll-padding-inline: var(--gutter); }
+    tbody tr { flex: 0 0 82%; scroll-snap-align: start; padding: 1.35rem; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); }
+    tbody th, td { padding: 0; border: 0; background: none; } td { margin-top: .9rem; } tbody tr:last-child > * { border: 0; }
+    .k { display: block; font-weight: 650; color: var(--navy); font-size: .9375rem; }
+  }
+</style>

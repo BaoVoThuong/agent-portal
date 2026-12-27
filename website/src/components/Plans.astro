@@ -1,0 +1,491 @@
+---
+/**
+ * Health plans in one table: compare prices, open a plan, or tick 2 or 3 to see them side by side.
+ * With `only`, one company's plans and a dialog for each. Without it, every company's plans; a plan's dialog is then
+ * fetched from its company page (see plans.ts). Data: src/data/benefits.json (generated).
+ */
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+import benefits from '../data/benefits.json';
+import { companies } from '../data/companies';
+import { icons } from '../data/icons';
+import { site } from '../data/site';
+import { planPages } from '../data/planPages';
+
+type Level = 'Catastrophic' | 'Bronze' | 'Silver' | 'Gold';
+type Row = { v: string; ded: boolean; when?: string };
+interface Plan {
+  key: string; id: string; name: string; level: Level; network: string; standard: boolean; hsa: boolean; referral: boolean; place: boolean; say: string;
+  deductible: string; drugDeductible: string; max: string; tiers: boolean; dental: boolean; eyes: boolean;
+  price: Record<string, number>; rows: Record<string, Row | undefined>; summary: string;
+}
+const { only } = Astro.props as { only?: string };
+const list = benefits.companies as unknown as Record<string, Omit<Plan, 'key'>[]>;
+const files = import.meta.glob<{ default: ImageMetadata }>('../assets/carriers/*.png', { eager: true });
+/** Company name and logo for each key in benefits.json that has a page */
+const co = Object.fromEntries(Object.entries(planPages).map(([key, id]) => {
+  const c = companies.find((x) => x.id === id)!;
+  return [key, { name: c.name, logo: files[`../assets/carriers/${c.logo}.png`]!.default }];
+}));
+const keys = only ? [only] : Object.keys(planPages).sort((a, b) => co[a].name.localeCompare(co[b].name));
+const all: Plan[] = keys.flatMap((key) => (list[key] ?? []).map((p) => ({ ...p, key })));
+const others = Object.keys(planPages).sort((a, b) => co[a].name.localeCompare(co[b].name));
+const company = only ? co[only] : undefined;
+const logo = company?.logo;
+/** Logos differ in shape: give each about the same area */
+const size = (l: ImageMetadata, area: number, max: number) => { const x = l.width / l.height; return Math.round(Math.min(Math.sqrt(area * x), max, 44 * x)); };
+const SHOW = 20;
+const { year, area, source, published } = benefits;
+
+const shots = import.meta.glob<{ default: ImageMetadata }>('../assets/plans/*.jpg', { eager: true });
+/** One picture per plan, made by research/plans-2027/flyer/images.mjs */
+const shot = (p: Plan) => {
+  const s = shots[`../assets/plans/${p.id}.jpg`]?.default;
+  if (!s) throw new Error(`Missing picture for plan ${p.id}. Run research/plans-2027/flyer/images.mjs`);
+  return s;
+};
+const fileName = (p: Plan) => `${p.key}-${year}-${short(p.name)}${p.dental && p.eyes ? '-dental-vision' : ''}.jpg`.toLowerCase().replace(/[^a-z0-9.]+/g, '-');
+
+const order: Level[] = ['Catastrophic', 'Bronze', 'Silver', 'Gold'];
+const levels = order.map((l) => ({ level: l, plans: all.filter((p) => p.level === l) })).filter((g) => g.plans.length > 0);
+const ages = Object.keys(all[0]?.price ?? {});
+const age = ages.includes('40') ? '40' : ages[0];
+const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const priceAttrs = (p: Plan) => Object.fromEntries(ages.map((a) => [`data-p${a}`, p.price[a]]));
+const day = new Date(`${published}T12:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const plural = (n: number) => `${n} plan${n === 1 ? '' : 's'}`;
+
+/* Button labels: the extras show as tags, so they come off the name. The board keeps the full name. */
+const short = (n: string) => n.replace(/℠/g, '').replace(/\s*\([^)]*\)\s*$/, '')
+  .replace(/\s*(\+ Vision \+ Adult Dental|with Adult Dental & Vision|Adult Dental\/Vision)/i, '').replace(/\s+/g, ' ').trim();
+/** The name in the table: an HSA tag sits right under it, so the word comes off the end */
+const line = (p: Plan) => (p.hsa ? short(p.name).replace(/[\s-]+HSA$/, '') : short(p.name));
+const tags = (p: Plan) => [p.dental && p.eyes && 'Dental and vision', p.hsa && 'HSA'].filter(Boolean) as string[];
+
+/* Line icons from Lucide (ISC licence, https://lucide.dev), added to the shared set for this page only. */
+const ic: Record<string, string> = {
+  ...icons,
+  'shield-check': '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/>',
+  'user-round': '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+  talk: '<path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  siren: '<path d="M7 18v-6a5 5 0 1 1 10 0v6"/><path d="M5 21a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2z"/><path d="M21 12h1"/><path d="M18.5 4.5 18 5"/><path d="M2 12h1"/><path d="M12 2v1"/><path d="m4.929 4.929.707.707"/><path d="M12 12v6"/>',
+  bed: '<path d="M2 4v16"/><path d="M2 8h18a2 2 0 0 1 2 2v10"/><path d="M2 17h20"/><path d="M6 8v9"/>',
+  flask: '<path d="M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2"/><path d="M6.453 15h11.094"/><path d="M8.5 2h7"/>',
+  bone: '<path d="M17 10c.7-.7 1.69 0 2.5 0a2.5 2.5 0 1 0 0-5 .5.5 0 0 1-.5-.5 2.5 2.5 0 1 0-5 0c0 .81.7 1.8 0 2.5l-7 7c-.7.7-1.69 0-2.5 0a2.5 2.5 0 0 0 0 5c.28 0 .5.22.5.5a2.5 2.5 0 1 0 5 0c0-.81-.7-1.8 0-2.5Z"/>',
+  scan: '<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="12" r="3"/>',
+  baby: '<path d="M9 12h.01"/><path d="M15 12h.01"/><path d="M10 16c.5.3 1.2.5 2 .5s1.5-.2 2-.5"/><path d="M19 6.3a9 9 0 0 1 1.8 3.9 2 2 0 0 1 0 3.6 9 9 0 0 1-17.6 0 2 2 0 0 1 0-3.6A9 9 0 0 1 12 3c2 0 3.5 1.1 3.5 2.5s-.9 2.5-2 2.5c-.8 0-1.5-.4-1.5-1"/>',
+  pill: '<path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/>',
+  'pill-bottle': '<path d="M18 11h-4a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h4"/><path d="M6 7v13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7"/><rect width="16" height="5" x="4" y="2" rx="1"/>',
+  tablets: '<circle cx="7" cy="7" r="5"/><circle cx="17" cy="17" r="5"/><path d="M12 17h10"/><path d="m3.46 10.54 7.08-7.08"/>',
+  syringe: '<path d="m18 2 4 4"/><path d="m17 7 3-3"/><path d="M19 9 8.7 19.3c-1 1-2.5 1-3.4 0l-.6-.6c-1-1-1-2.5 0-3.4L15 5"/><path d="m9 11 4 4"/><path d="m5 19-3 3"/><path d="m14 4 6 6"/>',
+  info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>',
+  'file-text': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+};
+const groups = [
+  { title: 'See a doctor', icon: 'stethoscope', rows: [['preventive', 'Preventive care', 'shield-check'], ['primary', 'Primary care visit', 'stethoscope'], ['specialist', 'Specialist visit', 'user-round'], ['mental', 'Mental health visit', 'talk'], ['urgent', 'Urgent care', 'clock']] },
+  { title: 'Hospital and tests', icon: 'building-2', rows: [['emergency', 'Emergency room', 'siren'], ['hospital', 'Hospital stay', 'bed'], ['lab', 'Lab tests', 'flask'], ['xray', 'X-rays', 'bone'], ['scan', 'MRI and CT scans', 'scan'], ['maternity', 'Maternity care', 'baby']] },
+  { title: 'Prescriptions', icon: 'pill', rows: [['generic', 'Preferred generics', 'pill'], ['brand', 'Preferred brands', 'pill-bottle'], ['nonpreferred', 'Non-preferred drugs', 'tablets'], ['specialty', 'Specialty drugs', 'syringe']] },
+];
+/** The services a visitor can put in the table: key, short name, icon. The first four `on` ones show at the start. */
+const services: { k: string; name: string; full?: string; icon: string; on?: boolean }[] = [
+  { k: 'primary', name: 'Doctor visit', icon: 'stethoscope', on: true }, { k: 'specialist', name: 'Specialist', icon: 'user-round', on: true }, { k: 'mental', name: 'Mental health', icon: 'talk' },
+  { k: 'urgent', name: 'Urgent care', icon: 'clock' }, { k: 'emergency', name: 'Emergency', icon: 'siren', on: true }, { k: 'hospital', name: 'Hospital stay', icon: 'bed' },
+  { k: 'lab', name: 'Lab tests', icon: 'flask' }, { k: 'xray', name: 'X-rays', icon: 'bone' }, { k: 'scan', name: 'MRI, CT scan', icon: 'scan' }, { k: 'maternity', name: 'Maternity', icon: 'baby' },
+  { k: 'generic', name: 'Generic drugs', icon: 'pill', on: true }, { k: 'brand', name: 'Brand drugs', icon: 'pill-bottle' }, { k: 'specialty', name: 'Specialty drugs', icon: 'syringe' },
+];
+const cols = services.filter((x) => x.on);
+const nets = [...new Set(all.map((p) => p.network))].sort();
+const both = (p: Plan) => p.dental && p.eyes;
+const split = all.some(both) && !all.every(both);
+/** The condition behind an amount, such as "with a referral, after deductible" */
+const sub = (r?: Row) => [r?.when, r?.ded && 'after deductible'].filter(Boolean).join(', ');
+/** Catastrophic plans are for people under 30, so older ages see them only when they pick that level. Same rule in plans.ts. */
+const off = (p: Plan) => p.level === 'Catastrophic' && Number(age) >= 30 && all.some((x) => x.level !== p.level);
+const byPrice = [...all].sort((a, b) => a.price[age] - b.price[age]);
+const start = byPrice.filter((p) => !off(p) && !(split && both(p)));
+/** At the start one company shows all its plans; the page with every company shows the cheapest plan of each */
+const first = only ? start : start.filter((p, i) => start.findIndex((x) => x.key === p.key) === i);
+const seen = new Set(first.map((p) => p.id));
+const detail = (p: Plan, k: string) => [k === 'specialist' && p.referral && 'with a referral', sub(p.rows[k])].filter(Boolean).join(', ');
+/** What the compare window needs, so it works for plans whose dialog is not on this page */
+const info = {
+  groups: groups.map((g) => [g.title, g.rows.map(([k, label]) => [k, label])]),
+  services: services.map((x) => [x.k, x.name]),
+  plans: Object.fromEntries(all.map((p) => [p.id, {
+    name: short(p.name), company: only ? '' : co[p.key].name, about: `${p.level}, ${p.network}`, extra: both(p) ? 'With dental and vision' : '', drugs: p.drugDeductible,
+    rows: Object.fromEntries(Object.entries(p.rows).map(([k, v]) => [k, [v!.v, detail(p, k), v!.ded ? 1 : 0]])),
+  }])),
+};
+/** A plan's amounts in two parts: what needs no deductible, and what counts only once the deductible is paid */
+const parts = (p: Plan) => {
+  const items = groups.flatMap((g) => g.rows.map(([k, label, icon]) => ({ k, label, icon, r: p.rows[k] }))).filter((x) => x.r?.v);
+  const after = items.filter((x) => x.r!.ded);
+  const drugs = ['generic', 'brand', 'nonpreferred', 'specialty'];
+  if (p.drugDeductible && after.some((x) => !drugs.includes(x.k))) throw new Error(`Plan ${p.id}: care and prescription deductibles need separate parts`);
+  return [
+    { title: 'No deductible to pay first', items: items.filter((x) => !x.r!.ded), late: false },
+    { title: p.drugDeductible ? `After you pay the ${p.drugDeductible} prescription deductible` : `After you pay the ${p.deductible} deductible`, items: after, late: true },
+  ].filter((x) => x.items.length > 0);
+};
+const num = (s: string) => Number(s.replace(/[^\d.]/g, '')) || 0;
+const notes = (p: Plan) => [
+  p.level === 'Catastrophic' && 'Only for people under 30, or with a hardship exemption.',
+  p.say,
+  p.tiers && "Amounts are for the plan's preferred network level. Other doctors and pharmacies can cost more.",
+  p.place && 'Lab and imaging costs can change with where you go.',
+].filter(Boolean) as string[];
+---
+  <div data-plans data-show={only ? undefined : SHOW}>
+  <section class="on-navy head-band">
+    <div class="wrap hb">
+      <h1>{company ? <Fragment>{company.name}{' '}<span>{year} plans</span></Fragment> : `Compare health plans for ${year}`}</h1>
+      {only && <nav class="sw" aria-label="Plans by company">
+        <a class="all" href="/plans">All companies</a>
+        {others.map((k) => <a href={`/plans/${k}`} aria-label={co[k].name} aria-current={k === only ? 'page' : undefined}><Image src={co[k].logo} alt="" width={Math.min(co[k].logo.width, 300)} style={`width:${size(co[k].logo, 2500, 104)}px`} loading="eager" /></a>)}
+      </nav>}
+      {!only && <div class="sw" role="group" aria-label="Companies" data-tools>
+        <button type="button" class="all" data-co="" aria-pressed="true">All companies</button>
+        {keys.map((k) => <button type="button" data-co={k} aria-pressed="false" aria-label={co[k].name}><Image src={co[k].logo} alt="" width={Math.min(co[k].logo.width, 300)} style={`width:${size(co[k].logo, 2500, 104)}px`} loading="eager" /></button>)}
+      </div>}
+    </div>
+  </section>
+
+  <section class="main">
+    <div class="wrap">
+      <div class="root">
+        <script type="application/json" data-info is:inline set:html={JSON.stringify(info).replace(/</g, '\\u003c')} />
+        <div class="bar" data-tools>
+          <div class="f"><p class="lbl" id="l-age">Your age</p>
+            <div class="seg" role="group" aria-labelledby="l-age">{ages.map((a) => <button type="button" data-age={a} aria-pressed={String(a === age)}>{a}</button>)}</div>
+          </div>
+          <div class="f fold"><p class="lbl" id="l-level">Level</p>
+            <div class="seg" role="group" aria-labelledby="l-level"><button type="button" data-level="" aria-pressed="true">All</button>{levels.map((g) => (
+              <button type="button" data-level={g.level} aria-pressed="false"><span class="dot" data-m={g.level} aria-hidden="true"></span>{g.level}</button>))}</div>
+          </div>
+          {split && <div class="f fold"><p class="lbl" id="l-extra">Adult dental and vision</p>
+            <div class="seg" role="group" aria-labelledby="l-extra"><button type="button" data-extra="no" aria-pressed="true">Without</button><button type="button" data-extra="yes" aria-pressed="false">With</button></div>
+          </div>}
+          <button type="button" class="fbtn" data-filters aria-expanded="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" /></svg><span data-filters-text>Filters</span></button>
+          <div class="f sort"><p class="lbl" id="l-sort">Sort by</p>
+            <div class="dd" data-dd>
+              <button type="button" class="dd-btn" id="sort-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="sort-list" aria-labelledby="l-sort sort-btn" data-dd-btn><span data-dd-label>Lowest price</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+              <ul class="dd-list" id="sort-list" role="listbox" aria-labelledby="l-sort" tabindex="-1" data-dd-list hidden>{[['price', 'Lowest price', 'Smallest monthly bill'], ['ded', 'Lowest deductible', 'You pay less before the plan helps'], ['max', 'Lowest yearly limit', 'Lowest cap on what you pay for care']].map(([v, n, h]) => (
+                <li class="dd-o" role="option" id={`sort-${v}`} data-value={v} aria-selected={String(v === 'price')} aria-labelledby={`sort-${v}-n`} aria-describedby={`sort-${v}-h`}><span class="dd-t"><span class="dd-n" id={`sort-${v}-n`}>{n}</span><small id={`sort-${v}-h`}>{h}</small></span><svg class="dd-ck" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg></li>))}
+              </ul>
+              <select id="sort" data-sort hidden aria-hidden="true" tabindex="-1"><option value="price">Lowest price</option><option value="ded">Lowest deductible</option><option value="max">Lowest yearly limit</option></select>
+            </div>
+          </div>
+        </div>
+
+        <div class="svc fold" data-tools>
+          <div class="sh"><p class="lbl" id="l-svc">Services to compare <span data-cap>Pick up to 4</span></p>
+            <label class="ck"><input type="checkbox" data-free />No deductible to pay first on these</label></div>
+          <div class="sv" role="group" aria-labelledby="l-svc">{services.map((x) => <button type="button" data-svc={x.k} aria-pressed={String(!!x.on)}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={ic[x.icon]} /><span>{x.name}</span></button>)}</div>
+        </div>
+
+        <div class="view">
+          {!only && <div class="seg" role="group" aria-label="Plans to show" data-tools><button type="button" data-view="one" aria-pressed="true">1 plan per company</button><button type="button" data-view="all" aria-pressed="false">All plans</button></div>}
+          <p class="say"><strong data-count aria-live="polite">{plural(first.length)}</strong><span>Price a month for one adult, no tobacco, before any tax credit.</span></p>
+          <div class="more-f fold" data-tools>
+            {all.some((p) => p.hsa) && !all.every((p) => p.hsa) && <label class="ck"><input type="checkbox" data-hsa />HSA plans only</label>}
+            {nets.length > 1 && <div class="seg sm" role="group" aria-label="Network type"><button type="button" data-net-pick="" aria-pressed="true">Any network</button>{nets.map((n) => <button type="button" data-net-pick={n} aria-pressed="false">{n}</button>)}</div>}
+          </div>
+        </div>
+
+        <table class="tb">
+          <caption class="sr-only">{company?.name ?? 'Health'} plans for {year}: price and what you pay</caption>
+          <thead><tr><th scope="col" class="cp">Compare</th>{!only && <th scope="col">Company</th>}<th scope="col">Plan</th><th scope="col" class="cprice">Price a month</th><th scope="col">Deductible</th><th scope="col">Yearly limit</th>{cols.map((c, n) => <th scope="col" class={`x x${n}`} data-x={n}>{c.name}</th>)}<th scope="col" class="go"><span class="sr-only">Details</span></th></tr></thead>
+          <tbody data-body>{byPrice.map((p) => (
+            <tr hidden={!seen.has(p.id)} data-row={p.id} data-key={p.key} data-of={p.level} data-both={both(p) ? 'yes' : 'no'} data-network={p.network} data-saver={p.hsa ? 'yes' : 'no'} data-ded={num(p.deductible)} data-max={num(p.max)} {...priceAttrs(p)}>
+              <td class="cp"><label><input type="checkbox" data-tick aria-label={`Compare ${only ? '' : `${co[p.key].name}, `}${p.name}`} /><span aria-hidden="true">Compare</span></label></td>
+              {!only && <td class="lg"><Image src={co[p.key].logo} alt={co[p.key].name} width={Math.min(co[p.key].logo.width, 240)} style={`width:${size(co[p.key].logo, 2300, 100)}px`} loading="lazy" /></td>}
+              <th scope="row" class="nm">{only ? <button type="button" class="op" data-open={p.id} aria-haspopup="dialog">{line(p)}</button> : <a class="op" data-open={p.id} href={`/plans/${p.key}#${p.id}`}>{line(p)}</a>}
+                <span class="meta"><span class="lvl"><span class="dot" data-m={p.level} aria-hidden="true"></span>{p.level}</span><span>{p.network}</span>{p.hsa && <span>HSA</span>}{p.level === 'Catastrophic' && <span>Under 30, or with a hardship exemption</span>}</span></th>
+              <td class="cprice"><b data-price {...priceAttrs(p)}>{money.format(p.price[age])}</b><small data-diff></small></td>
+              <td data-l="Deductible"><b>{p.deductible}</b><small data-best="ded"></small>{p.drugDeductible && <small>+ {p.drugDeductible} for drugs</small>}</td>
+              <td data-l="Yearly limit"><b>{p.max}</b><small data-best="max"></small></td>
+              {cols.map((c, n) => <td class={`x x${n}`} data-x={n} data-l={c.name}><b>{p.rows[c.k]?.v}</b><small class:list={{ long: p.rows[c.k]?.when || (c.k === 'specialist' && p.referral) }}>{detail(p, c.k)}</small></td>)}
+              <td class="go" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></svg></td>
+            </tr>))}
+          </tbody>
+        </table>
+        <button type="button" class="btn btn-line more" data-more hidden>Show all plans</button>
+        <p class="none" data-none hidden>No plan matches these filters. <button type="button" data-reset>Clear filters</button></p>
+        {all.some((p) => p.level === 'Silver') && <p class="tip" data-tip><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={ic.info} />If you qualify by income, Silver plans come with a lower deductible and copays.</p>}
+
+        <div class="tray" data-tray hidden><div class="w" data-tray-text></div><p aria-live="polite"><span class="s" data-tray-short></span></p><button type="button" class="btn btn-gold" data-compare>Compare</button><button type="button" class="clr" data-clear>Clear</button></div>
+
+        <dialog class="dlg cmp" data-cmp aria-labelledby="cmp-t"><div class="dh"><h2 id="cmp-t">Compare plans</h2><button type="button" class="x-btn" data-close aria-label="Close"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg></button></div><div class="cw" data-cmp-body tabindex="0" role="region" aria-labelledby="cmp-t"></div></dialog>
+
+        {only && all.map((p) => (
+          <dialog class="dlg board" id={p.id} data-board data-level={p.level} aria-labelledby={`n-${p.id}`}>
+            <button type="button" class="x-btn on" data-close aria-label="Close"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></svg></button>
+            <header class="top">
+              <span class="logo"><Image src={logo!} alt={company!.name} loading="lazy" width={Math.min(logo!.width, 360)} /></span>
+              <div class="who">
+                <h2 id={`n-${p.id}`} class:list={{ long: p.name.length > 40 }}>{p.name}</h2>
+                <p class="chips"><span><span class="dot" data-m={p.level} aria-hidden="true"></span>{p.level}</span><span data-net>{p.network}</span>{tags(p).map((t) => <span>{t}</span>)}</p>
+              </div>
+            </header>
+
+            <div class="body">
+              <dl class="big on-navy">
+                <div class="gold"><dt>Monthly price at age <span data-age-text>{age}</span></dt><dd><span data-price {...priceAttrs(p)}>{money.format(p.price[age])}</span></dd></div>
+                <div><dt>Deductible</dt><dd>{p.deductible}{p.drugDeductible && <small>+ {p.drugDeductible} for prescriptions</small>}</dd></div>
+                <div><dt>Most you pay in a year</dt><dd>{p.max}</dd></div>
+              </dl>
+              {parts(p).map((g) => (
+                <section class:list={['part', { late: g.late }]} aria-label={g.title}>
+                  <h3>{g.title}</h3>
+                  <ul class="rows" role="list">{g.items.map((x) => (
+                    <li>
+                      <svg class="i" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={ic[x.icon]} />
+                      <span class="k">{x.label}{(x.r!.when || (x.k === 'specialist' && p.referral)) && <small>{[x.k === 'specialist' && p.referral && 'with a referral', x.r!.when].filter(Boolean).join(', ')}</small>}</span>
+                      <span class="v">{x.r!.v}</span>
+                    </li>))}
+                  </ul>
+                </section>))}
+              <ul class="notes" role="list">
+                {p.level === 'Silver' && <li class="hl">If you qualify by income, you get a lower deductible and copays. This extra help comes only with Silver plans.</li>}
+                {notes(p).map((n) => <li>{n}</li>)}
+                <li>What you pay in network. A percent is your share of the cost.</li>
+              </ul>
+            </div>
+
+            <footer class="act">
+              <a class="doc" href={p.summary} target="_blank" rel="noopener" aria-label={`Official plan summary for ${p.name}, PDF, opens in a new tab`}>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={ic['file-text']} />Plan summary (PDF)
+              </a>
+              <a class="doc" href={shot(p).src} download={fileName(p)} aria-label={`Save the picture of ${p.name}`}>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3" /><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><path d="m7 10 5 5 5-5" /></svg>Save picture
+              </a>
+              <div class="btns"><a class="btn btn-gold" href="/quote">Get a quote</a><a class="btn btn-line" href={site.phoneHref}>Call {site.phone}</a></div>
+            </footer>
+          </dialog>
+        ))}
+      </div>
+
+      <p class="fine">{!only && 'Each company has its own doctors and drug list. '}{year} plans sold in {area}. You pay these amounts for care inside the plan's network. The plan's own documents decide what is covered. Source: {source}, {day}. {site.name} is an independent agency, not a government website.</p>
+    </div>
+  </section>
+  </div>
+<script>import '../scripts/plans';</script>
+
+<style>
+  [hidden] { display: none !important; }
+  .root { --gold-text: #7d5a17; --tint: #fbf3e2; --edge: #b9c6da; --lift: 0 12px 32px rgba(10, 25, 53, .16), 0 2px 6px rgba(10, 25, 53, .08); }
+
+  .dot { flex: none; width: .8rem; height: .8rem; border-radius: 50%; background: #c4ccd9; box-shadow: inset 0 0 0 1px rgba(10, 25, 53, .2); }
+  .dot[data-m=Bronze] { background: #b07a4f; } .dot[data-m=Silver] { background: #b4bdcb; } .dot[data-m=Gold] { background: var(--gold); }
+
+  .head-band { border-top: 1px solid var(--navy-line); border-bottom: 5px solid var(--gold); }
+  .hb { padding-block: 1.5rem; }
+  .hb h1 { font-size: clamp(1.6rem, 3vw, 2.375rem); } .hb h1 span { color: var(--gold); white-space: nowrap; }
+  .sw { position: relative; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: .5rem; margin-top: 1.15rem; }
+  .sw :is(a, button) { display: grid; place-items: center; height: 3.75rem; padding: .4rem .5rem; border-radius: var(--radius); border: 0; background: #fff; text-decoration: none; transition: transform .15s; }
+  .sw :is(a, button):hover { transform: translateY(-2px); }
+  .sw :is([aria-current], [aria-pressed=true]) { box-shadow: 0 0 0 2px var(--navy), 0 0 0 5px var(--gold); }
+  .sw .all { border: 1px solid #6f86b0; background: transparent; color: #fff; font-size: .9375rem; font-weight: 650; line-height: 1.2; text-align: center; }
+  .sw img { height: auto; max-width: 100%; }
+
+  .tb .lg img { height: auto; max-width: 100%; }
+  .tb .lg { width: 8.25rem; }
+  .tb .lg img { mix-blend-mode: multiply; }
+  .more { display: flex; margin: 1.5rem auto 0; }
+  .main { padding-block: 1.75rem var(--section); }
+
+  /* Filters */
+  .fbtn { display: none; }
+  .bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem 2rem; }
+  .lbl { display: block; margin-bottom: .4rem; font-size: .9375rem; font-weight: 600; color: var(--muted); }
+  .seg { display: inline-flex; border: 1px solid #b9c6da; border-radius: var(--radius); background: #fff; }
+  button { cursor: pointer; font: inherit; color: var(--navy); }
+  .seg button { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-width: 2.9rem; min-height: 2.75rem; padding: .3rem .85rem; border: 0; border-radius: 7px; background: none; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .seg button:hover { background: var(--mist); }
+  .seg button[aria-pressed=true] { background: var(--navy); color: #fff; }
+  .sort { margin-left: auto; }
+  .dd { position: relative; }
+  .dd-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: .6rem; min-width: 14rem; min-height: 2.875rem; padding: .3rem .7rem .3rem .9rem; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--white); font-weight: 650; line-height: 1.2; text-align: left; transition: border-color .15s; }
+  .dd-btn:hover, .dd-btn[aria-expanded=true] { border-color: var(--navy); }
+  .chev { flex: none; color: var(--gold-text); transition: rotate .2s ease; }
+  .dd-btn[aria-expanded=true] .chev { rotate: 180deg; }
+  .dd-list { position: absolute; top: calc(100% + .4rem); right: 0; z-index: 30; display: grid; gap: .125rem; width: max-content; min-width: 100%; max-width: calc(100vw - 1rem); padding: .35rem; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--white); box-shadow: var(--lift); translate: var(--dd-x, 0) 0; animation: dd-in .16s ease-out; }
+  .dd-list:focus, .dd-list:focus-visible { outline: 0; }
+  @keyframes dd-in { from { opacity: 0; transform: translateY(-4px); } }
+  .dd-o { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.75rem; padding: .45rem .7rem; border-radius: calc(var(--radius) - 2px); color: var(--navy); cursor: pointer; }
+  .dd-o:hover { background: var(--mist); }
+  .dd-list.kb .dd-o.cur { background: var(--mist); box-shadow: inset 0 0 0 2px var(--blue); }
+  .dd-t { display: grid; line-height: 1.25; }
+  .dd-n { font-weight: 500; }
+  .dd-o small { font-size: .8125rem; color: var(--muted); }
+  .dd-ck { flex: none; color: var(--gold-deep); visibility: hidden; }
+  .dd-o[aria-selected=true] .dd-n { font-weight: 700; color: var(--navy); }
+  .dd-o[aria-selected=true] .dd-ck { visibility: visible; }
+  .svc { margin-top: 1.1rem; }
+  .sh { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 1.5rem; }
+  .lbl span { margin-left: .5rem; font-weight: 400; }
+  .ck { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.25rem; font-size: .9375rem; font-weight: 600; color: var(--navy); cursor: pointer; }
+  .ck input { width: 1.15rem; height: 1.15rem; margin: 0; accent-color: var(--navy); cursor: pointer; }
+  .sv { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: .4rem; }
+  .sv button { display: grid; justify-items: center; align-content: center; gap: .3rem; height: 4rem; padding: .25rem .15rem; border: 1px solid #b9c6da; border-radius: var(--radius); background: #fff; font-size: .78125rem; font-weight: 600; line-height: 1.15; }
+  .sv svg { color: var(--gold-text); } .sv button:hover { border-color: var(--navy); }
+  .sv button[aria-pressed=true] { border-color: var(--navy); background: var(--navy); color: #fff; } .sv button[aria-pressed=true] svg { color: var(--gold); }
+  .view { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; margin: 1.1rem 0 .7rem; }
+  .more-f { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1.25rem; margin-left: auto; }
+  .sm button { min-height: 2.25rem; padding: .15rem .7rem; font-size: .9375rem; }
+  .none { margin-top: 1.5rem; } .none button { padding: 0; border: 0; background: none; font-weight: 650; text-decoration: underline; text-underline-offset: .2em; }
+  .say { flex: 1 1 18rem; display: flex; flex-wrap: wrap; gap: 0 .9rem; max-width: none; margin: 0; font-size: .9375rem; line-height: 1.35; color: var(--muted); }
+  .say strong { color: var(--navy); }
+
+  /* The plans, one line each */
+  .tb { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .tb thead th { position: sticky; top: var(--headh, 5rem); z-index: 1; padding: .7rem .75rem; background: var(--mist); font-size: .875rem; font-weight: 650; line-height: 1.25; text-align: left; white-space: nowrap; color: var(--muted); }
+  .tb tbody :is(td, th) { padding: .8rem .75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-weight: 400; line-height: 1.3; }
+  .tb tbody tr { cursor: pointer; }
+  .tb tbody tr:hover { background: #f7f9fc; }
+  .tb tbody tr.on { background: var(--tint); }
+  .tb b { display: block; font-weight: 700; color: var(--navy); }
+  .tb small { display: block; font-size: .8125rem; color: var(--muted); }
+  .tb td small { white-space: nowrap; } .tb td small.long { white-space: normal; min-width: 6.5rem; }
+  .tb small:empty { display: none; }
+  .tb .low { font-weight: 700; color: var(--gold-text); }
+  .tb .cprice { white-space: nowrap; }
+  .tb td.cprice b { font-size: 1.375rem; line-height: 1.15; font-weight: 750; }
+  .op { padding: 0; border: 0; background: none; font-weight: 700; text-align: left; line-height: 1.3; color: var(--navy); text-decoration: none; }
+  .op:hover, tr:hover .op { text-decoration: underline; text-decoration-color: var(--gold-deep); text-decoration-thickness: 2px; text-underline-offset: .24em; }
+  .meta { display: flex; flex-wrap: wrap; gap: .1rem .75rem; margin-top: .15rem; font-size: .875rem; color: var(--muted); }
+  .lvl { display: inline-flex; align-items: center; gap: .4rem; }
+  .cp label { display: flex; align-items: center; justify-content: center; gap: .5rem; min-width: 2.75rem; min-height: 2.75rem; margin: -.35rem 0; cursor: pointer; }
+  .cp label span { display: none; }
+  .cp input { width: 1.3rem; height: 1.3rem; margin: 0; accent-color: var(--navy); cursor: pointer; }
+  .tb .cp { width: 5rem; } .tb .go { width: 2.5rem; color: var(--gold-text); vertical-align: middle; }
+  .tip { display: flex; gap: .6rem; margin-top: 1.25rem; color: var(--navy); font-weight: 600; }
+  .tip svg { flex: none; margin-top: .2rem; color: var(--gold-text); }
+
+  /* Compare */
+  .tray { position: sticky; bottom: 1rem; z-index: 20; display: flex; align-items: center; gap: 1rem; width: fit-content; max-width: 100%; margin: 1.25rem auto 0; padding: .5rem .6rem; border-radius: var(--radius-lg); background: var(--navy); color: #fff; font-weight: 600; box-shadow: 0 10px 30px rgba(10, 25, 53, .3); }
+  .tray p { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .w { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+  .w :global(ul) { display: flex; gap: .5rem; min-width: 0; margin: 0; padding: 0; list-style: none; }
+  .w :global(li) { display: flex; align-items: center; gap: .5rem; flex: 0 1 auto; min-width: 7rem; max-width: 17rem; padding: .2rem .15rem .2rem .2rem; border: 1px solid var(--navy-line); border-radius: var(--radius); }
+  .w :global(.tl) { flex: none; display: grid; place-items: center; height: 2.125rem; padding: .25rem .45rem; border-radius: calc(var(--radius) - 2px); background: var(--white); }
+  .w :global(.tl img) { width: auto; height: 1.375rem; max-width: 4.5rem; object-fit: contain; }
+  .w :global(.tn) { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; }
+  .w :global(.tx) { flex: none; display: grid; place-items: center; width: 2.125rem; height: 2.125rem; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--on-navy); cursor: pointer; font: inherit; }
+  .w :global(.tx:hover) { background: var(--navy-line); color: var(--white); }
+  .w :global(.tm) { flex: none; color: var(--on-navy); font-weight: 500; white-space: nowrap; }
+  .tray :global(:focus-visible) { outline-color: var(--gold); }
+  .clr { min-height: 2.75rem; padding: 0 .7rem; border: 0; background: none; color: #fff; font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+  .btn[disabled] { opacity: .5; cursor: default; }
+
+  .dlg { width: min(66rem, calc(100vw - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); margin: auto; padding: 0; border: 0; border-radius: var(--radius-lg); overflow: auto; overscroll-behavior: contain; background: #fff; color: var(--ink); }
+  .dlg::backdrop { background: rgba(10, 25, 53, .6); }
+  .dlg[open] { animation: plan-in .2s ease-out; }
+  @keyframes plan-in { from { opacity: 0; transform: translateY(8px); } }
+  .x-btn { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 50%; background: var(--mist); }
+  .x-btn.on { position: sticky; float: right; top: .9rem; margin: .9rem .9rem 0 0; z-index: 3; }
+  .dh { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.25rem 1rem 1.75rem; }
+  .dh h2 { font-size: 1.75rem; }
+  .cmp { overflow: hidden; }
+  .cmp[open] { display: flex; flex-direction: column; }
+  .cw { overflow: auto; padding: 0 1.75rem 1.5rem; }
+  .cw :global(table) { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+  .cw :global(:is(th, td)) { padding: .6rem .75rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; line-height: 1.3; overflow-wrap: break-word; }
+  .cw :global(thead :is(th, td)) { position: sticky; top: 0; z-index: 1; background: var(--navy); color: #fff; }
+  .cw :global(.cl) { display: grid; place-items: center start; width: fit-content; height: 2.9rem; margin-bottom: .5rem; padding: .3rem .6rem; border-radius: 6px; background: #fff; }
+  .cw :global(.cl img) { max-width: 100%; max-height: 2.2rem; object-fit: contain; }
+  .cw :global(thead small) { display: block; font-weight: 500; color: var(--on-navy); }
+  .cw :global(tbody th) { font-size: .9375rem; font-weight: 500; color: var(--muted); }
+  .cw :global(tbody td) { font-weight: 700; color: var(--navy); }
+  .cw :global(tbody td small) { display: block; font-size: .8125rem; font-weight: 500; color: var(--muted); }
+  .cw :global(tr.big td) { font-size: 1.375rem; }
+  .cw :global(td.best) { background: var(--tint); }
+  .cw :global(td.best small) { color: var(--gold-text); font-weight: 700; }
+  .cw :global(tr.gr th) { padding-top: 1.4rem; font-size: 1.0625rem; font-weight: 700; color: var(--navy); }
+
+  /* One plan */
+  .board { width: min(72rem, calc(100vw - 2rem)); --pad: clamp(1.1rem, 2.6vw, 1.9rem); }
+  .top { display: flex; align-items: center; gap: 1.5rem; padding: 1.25rem 4.5rem 1.1rem var(--pad); }
+  .logo { flex: none; display: flex; align-items: center; min-height: 3.5rem; padding: .55rem .9rem; border-radius: var(--radius); background: #fff; color: var(--navy); }
+  .logo img { width: auto; height: 2.4rem; max-width: 10rem; object-fit: contain; }
+  .top .logo { min-height: 0; padding: 0 1.5rem 0 0; border-right: 1px solid var(--line); border-radius: 0; }
+  .top .logo img { height: 2.75rem; }
+  .who { min-width: 0; }
+  .who h2 { font-size: 1.875rem; line-height: 1.15; color: var(--navy); overflow-wrap: anywhere; } .who h2.long { font-size: 1.375rem; }
+  .chips { display: flex; flex-wrap: wrap; align-items: center; margin-top: .3rem; font-size: .9375rem; font-weight: 600; color: var(--muted); }
+  .chips > span { display: inline-flex; align-items: center; gap: .4rem; } .chips > span + span::before { content: ""; width: 1px; height: .9rem; margin-inline: .8rem .4rem; background: #b9c6da; }
+
+  .body { padding: 0 var(--pad) 1rem; }
+  .big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: .95rem 0 1.05rem; border-radius: var(--radius-lg); background: var(--navy); }
+  .big > div { padding-inline: 1.5rem; } .big > div + div { border-left: 1px solid var(--navy-line); }
+  .big dt { font-size: .9375rem; color: var(--on-navy); }
+  .big dd { font-size: 2.125rem; font-weight: 700; line-height: 1.15; letter-spacing: -.02em; color: #fff; font-variant-numeric: lining-nums tabular-nums; }
+  .big dd small { margin-left: .6rem; font-size: .9375rem; font-weight: 500; letter-spacing: 0; color: var(--on-navy); }
+  .big .gold dd { color: var(--gold); }
+
+  .part { margin-top: 1rem; }
+  .part h3 { display: flex; align-items: center; gap: .9rem; font-family: var(--sans); font-size: 1.0625rem; font-weight: 700; letter-spacing: 0; color: var(--navy); } .part h3::after { content: ""; flex: 1; height: 2px; background: var(--gold); } .late h3::after { background: var(--navy); }
+  .rows { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 2.25rem; }
+  .rows li { display: flex; align-items: center; gap: .7rem; min-height: 2.95rem; padding-block: .35rem; border-bottom: 1px solid var(--line); }
+  .rows .i { flex: none; color: var(--gold-text); }
+  .k { flex: 1 1 0; min-width: 0; font-size: .9375rem; line-height: 1.25; color: var(--ink); } .k small { display: block; font-size: .8125rem; color: var(--muted); }
+  .v { max-width: 58%; font-size: 1.125rem; font-weight: 750; line-height: 1.2; color: var(--navy); text-align: right; font-variant-numeric: tabular-nums; }
+  .notes { display: grid; gap: .25rem; margin-top: 1rem; font-size: .875rem; line-height: 1.4; color: var(--muted); } .notes li { max-width: none; }
+  .notes .hl { font-weight: 650; color: var(--gold-text); }
+
+  .act { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.75rem; padding: .8rem var(--pad); background: var(--mist); }
+  .btns { margin-left: auto; }
+  .doc { display: inline-flex; align-items: center; gap: .55rem; min-height: 2.75rem; font-weight: 650; }
+  .doc svg { flex: none; color: var(--gold-text); }
+
+  .fine { max-width: 52rem; margin-top: 2.5rem; font-size: .9375rem; color: var(--muted); }
+
+  /* Keep the tray left of the floating "Ask a question" button */
+  @media (min-width: 1360px) { .tb .nm { width: 20.25rem; min-width: 19.5rem; } .tb:has(.lg) .nm { width: 15.5rem; min-width: 14.5rem; } }
+  @media (min-width: 1101px) { .tb .x small { font-size: .78125rem; } .tb .x small.long { max-width: 7rem; } .tb :is(td, th) { padding-inline: .55rem; } .tb .go { width: 2rem; } .tb td[data-l=Deductible] small { max-width: 5.5rem; white-space: normal; } }
+  @media (min-width: 1101px) and (max-width: 1359px) { .tb :is(td, th) { padding-inline: .4rem; } .tb td small { white-space: normal; } }
+  @media (max-width: 1699px) { .tray { margin-left: 0; max-width: calc(100vw - max(var(--gutter), (100vw - var(--wrap)) / 2) - 15.5rem); } }
+  @media (max-width: 1100px) { .sv { grid-template-columns: repeat(7, minmax(0, 1fr)); } .sort { margin-left: 0; } .tray { bottom: 5.25rem; margin-inline: auto; max-width: 100%; } }
+  @media (min-width: 761px) and (max-width: 1100px) { .tb :is(.x2, .x3) { display: none; } }
+  @media (min-width: 761px) and (max-width: 900px) { .tb td small, .tb td small.long { min-width: 0; white-space: normal; } .tb .go { display: none; } .tb .cp { width: 3.5rem; } .tb thead th { white-space: normal; } .tb thead th, .tb tbody :is(td, th) { padding-inline: .45rem; } }
+  @media (min-width: 761px) and (max-height: 790px) { .board { max-height: calc(100dvh - 1rem); } .rows li { min-height: 2.5rem; padding-block: .2rem; } .part { margin-top: .75rem; } .notes { margin-top: .6rem; } .top { padding-block: .9rem .8rem; } .big { padding-block: .7rem .8rem; } .act { padding-block: .55rem; } }
+  @media (min-width: 761px) and (max-width: 1000px) { .rows { grid-template-columns: repeat(2, minmax(0, 1fr)); } .big dd small { display: block; margin: 0; } }
+  @media (max-width: 760px) {
+    .hb { padding-block: .9rem .8rem; } .sw { display: flex; margin: .6rem calc(-1 * var(--gutter)) 0; padding: .35rem var(--gutter); overflow-x: auto; scrollbar-width: none; scroll-padding-inline: var(--gutter); } .sw :is(a, button) { flex: 0 0 6.9rem; height: 3rem; } .sw img { max-height: 2.3rem; object-fit: contain; }
+    .main { padding-top: 1.25rem; } .sv { display: flex; gap: .4rem; margin-inline: calc(-1 * var(--gutter)); padding: .1rem var(--gutter) .4rem; overflow-x: auto; } .sv button { flex: 0 0 5.4rem; } .view .seg:not(.sm) { width: 100%; } .more-f { margin-left: 0; }
+    .tb tbody .lg { grid-column: 1 / -1; grid-row: 1; width: auto; } .tb tbody .lg ~ .nm, .tb tbody .lg ~ .cprice { grid-row: 2; } .cw :global(.cl) { height: 2.3rem; padding: .25rem .4rem; }
+    .bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: .75rem; } .lbl { margin-bottom: .2rem; font-size: .875rem; }
+    /* Age and sort stay in view, the other filters open with one button */
+    .root:not(.filters) .fold { display: none; } .bar > .f { grid-column: 1 / -1; } .bar > .sort { grid-column: 2; order: 2; } .sort .lbl { display: none; } .bar > .fbtn { order: 1; } .bar > .fold { order: 3; } .more-f { order: -1; width: 100%; }
+    .fbtn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.875rem; padding: .3rem .6rem; border: 1px solid var(--edge); border-radius: var(--radius); background: #fff; font-weight: 650; } .fbtn[aria-expanded=true] { border-color: var(--navy); background: var(--mist); }
+    .say { flex-basis: 100%; font-size: .875rem; } .seg { display: flex; flex-wrap: wrap; } .seg button { flex: 1 0 auto; min-width: 0; padding-inline: .5rem; } .seg:has(button:nth-child(5)) .dot { display: none; } .dd-btn { width: 100%; min-width: 0; padding-inline: .6rem .5rem; }
+    .tb, .tb tbody { display: block; } .tb thead { display: none; }
+    .tb tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem .75rem; padding: .85rem .9rem; margin-bottom: .6rem; border: 1px solid var(--line); border-radius: var(--radius-lg); }
+    .tb tbody :is(td, th) { padding: 0; border: 0; }
+    .tb tbody .go { display: none; } .tb td[data-l] small, .tb td[data-l] small.long { min-width: 0; white-space: normal; }
+    .tb .nm { grid-column: 1 / 3; grid-row: 1; } .tb tbody td.cprice { grid-column: 3; grid-row: 1; text-align: right; }
+    .tb td[data-l]::before { content: attr(data-l); display: block; font-size: .8125rem; color: var(--muted); }
+    .tb .cp { grid-column: 1 / -1; order: 9; width: auto; border-top: 1px solid var(--line); margin-bottom: -.6rem; }
+    /* With a logo row, Compare sits beside the logo */
+    .tb tbody tr:has(.lg) .lg { grid-column: 1 / 3; align-self: center; } .tb tbody tr:has(.lg) .cp { grid-column: 3; grid-row: 1; margin: 0; border: 0; } .tb tr:has(.lg) .cp label { flex-direction: row-reverse; } .tb .lg img { max-height: 2.2rem; object-fit: contain; object-position: left; }
+    .cp label { justify-content: flex-start; margin: 0; font-size: .9375rem; font-weight: 600; color: var(--navy); } .cp label span { display: inline; }
+    .tray { bottom: 1rem; width: calc(100% - 4.25rem); margin-left: 0; gap: .4rem; padding-left: .9rem; line-height: 1.25; } .tray p { position: static; flex: 1; width: auto; height: auto; max-width: 46rem; overflow: visible; clip-path: none; white-space: normal; line-height: 1.3; } .tray .w { display: none; } .tray .s { display: inline; }
+    .tray .btn { padding-inline: 1rem; }
+    .dlg { width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
+    .dh { padding: .75rem 1rem; } .cw { padding: 0 1rem 1rem; }
+    /* Label on its own line, the plans' amounts under it */
+    .cw :global(:is(table, thead, tbody)) { display: block; } .cw :global(thead) { position: sticky; top: 0; z-index: 1; }
+    .cw :global(tr) { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+    .cw :global(:is(th, td)) { padding: .35rem .5rem .6rem; border: 0; }
+    .cw :global(thead td) { display: none; } .cw :global(thead th) { position: static; padding-block: .6rem; font-size: .875rem; }
+    .cw :global(tbody th) { grid-column: 1 / -1; grid-row: 1; padding-bottom: 0; font-size: .875rem; } .cw :global(tbody td) { grid-row: 2; }
+    .cw :global(tr.big td) { font-size: 1.0625rem; }
+    .btns { margin-left: 0; }
+    .top { flex-direction: column; align-items: flex-start; gap: .7rem; padding-block: 1rem .9rem; } .top .logo { padding: 0; border: 0; } .top .logo img { height: 2.1rem; } .who h2 { font-size: 1.5rem; } .who h2.long { font-size: 1.1875rem; } .who { margin-right: -3rem; }
+    .big { grid-template-columns: 1fr; padding-block: .35rem; } .big > div { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 1rem; margin-inline: 1.1rem; padding: .5rem 0; } .big > div + div { border-left: 0; border-top: 1px solid var(--navy-line); } .big dd { font-size: 1.5rem; text-align: right; } .big dd small { display: block; margin: 0; font-size: .875rem; }
+    .rows { grid-template-columns: 1fr; } .part { margin-top: 1.4rem; } .part h3::after { display: none; } .part h3 { padding-bottom: .4rem; border-bottom: 2px solid var(--gold); } .late h3 { border-color: var(--navy); }
+    .act { gap: 0 1.25rem; padding-block: .6rem; } .act .doc { font-size: .875rem; } .act .btns { flex: 1 0 100%; display: flex; flex-flow: row nowrap; gap: .5rem; } .act .btns .btn { flex: 1 1 auto; width: auto; min-width: 0; padding-inline: .4rem; font-size: .9375rem; white-space: nowrap; } .v { max-width: 52%; }
+  }
+  @media (prefers-reduced-motion: reduce) { .dlg[open], .dd-list { animation: none; } .chev, .dd-btn { transition: none; } }
+</style>

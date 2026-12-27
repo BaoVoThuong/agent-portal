@@ -1,0 +1,94 @@
+---
+/** One slow row of company logos with what each one sells, most-used company first (rank in companies.ts). */
+import { Image } from 'astro:assets';
+import Icon from './Icon.astro';
+import { groupName, ranked, type Company, type Group } from '../data/companies';
+/** list: only these companies. Without it, all of them. */
+interface Props { list?: Company[]; title?: string }
+const { list = ranked, title = 'Companies we work with' } = Astro.props;
+const files = import.meta.glob<{ default: ImageMetadata }>('../assets/carriers/*.png', { eager: true });
+
+const icon: Record<Group, string> = { home: 'house', flood: 'waves', landlord: 'key-round', auto: 'car', health: 'stethoscope', extras: 'smile', life: 'hand-heart', business: 'store' };
+
+const items = list.map((c) => {
+  const img = files[`../assets/carriers/${c.logo}.png`]!.default, r = img.width / img.height;
+  return {
+    ...c, img,
+    w: Math.round(Math.min(Math.sqrt(3400 * r), 128, 46 * r)),
+    icon: icon[c.lines[0]],
+    sells: c.lines.map((l, i) => (i ? groupName[l].toLowerCase() : groupName[l])).join(', '),
+  };
+});
+/* A short list repeats, so one lap is wider than any screen */
+const laps = Math.max(1, Math.ceil(14 / items.length));
+const copies = Array.from({ length: laps * 2 }, (_, i) => i > 0);
+---
+<section class="strip" data-strip aria-labelledby="strip-title">
+  <div class="top"><h2 id="strip-title">{title}</h2></div>
+  <div class="view" data-view>
+    <div class="track" style={`animation-duration:${items.length * laps * 4.2}s`}>
+      {copies.map((copy) => (
+        <ul role="list" aria-hidden={copy ? 'true' : undefined} class:list={{ copy }}>{items.map((c) => (
+          <li><a href={`/companies#${c.id}`} tabindex={copy ? -1 : undefined}>
+            <span class="im"><Image src={c.img} alt={c.name} width={Math.min(c.img.width, c.w * 3)} style={`width:${c.w}px`} loading="eager" /></span>
+            <span class="t"><Icon name={c.icon} size={16} stroke={2} />{c.sells}</span>
+          </a></li>))}</ul>))}
+    </div>
+  </div>
+</section>
+<style>
+  .strip {
+    display: grid; align-items: center; overflow: hidden;
+    grid-template-columns: calc(max(var(--gutter), (100% - var(--wrap)) / 2) + 13rem) minmax(0, 1fr);
+    padding-block: 1rem; background: var(--mist); border-bottom: 1px solid var(--line);
+  }
+  .top { justify-self: end; display: grid; justify-items: start; gap: .6rem; width: 13rem; padding-right: 1.75rem; }
+  h2 { font-family: var(--serif); font-size: 1.375rem; font-weight: 550; line-height: 1.15; letter-spacing: -.01em; color: var(--navy); }
+
+  .view {
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 4rem, #000 calc(100% - 4rem), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 4rem, #000 calc(100% - 4rem), transparent);
+  }
+  .track { display: flex; width: max-content; animation: run 130s linear infinite; }
+  /* Only for keyboard users, so the logo they are on stays put */
+  .track:has(:focus-visible) { animation-play-state: paused; }
+  ul { display: flex; gap: .75rem; margin: 0; padding: 0 .75rem 0 0; list-style: none; }
+  li { display: flex; }
+  a {
+    display: grid; grid-template-rows: 3rem auto; justify-items: center; align-items: center; gap: .3rem;
+    min-width: 11rem; padding: .7rem 1.25rem .75rem; background: #fff; border: 1px solid var(--line); border-radius: var(--radius);
+    color: var(--muted); text-align: center; text-decoration: none; transition: border-color .15s;
+  }
+  a:hover { border-color: #8a9cbc; }
+  a:hover .t { color: var(--navy); }
+  a:focus-visible { outline-offset: -4px; }
+  .im { display: grid; place-items: center; height: 3rem; } .im img { height: auto; }
+  .t { display: inline-flex; align-items: center; gap: .35rem; font-size: .875rem; font-weight: 600; line-height: 1.25; white-space: nowrap; }
+  .t :global(svg) { flex: none; color: var(--gold-deep); }
+  @keyframes run { to { transform: translateX(-50%); } }
+
+  @media (max-width: 900px) {
+    .strip { grid-template-columns: minmax(0, 1fr); row-gap: .6rem; padding-block: .85rem; }
+    .top { justify-self: stretch; display: flex; align-items: center; justify-content: space-between; gap: 1rem; width: auto; padding-inline: var(--gutter); }
+    h2 { font-size: 1.1875rem; }
+  }
+  @media (max-width: 600px) {
+    a { min-width: 8.75rem; padding-inline: .8rem; }
+    .view {
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 2rem, #000 calc(100% - 2rem), transparent);
+      mask-image: linear-gradient(90deg, transparent, #000 2rem, #000 calc(100% - 2rem), transparent);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .view { overflow-x: auto; -webkit-mask-image: none; mask-image: none; }
+    .copy { display: none; }
+  }
+</style>
+<script>
+  const strip = document.querySelector<HTMLElement>('[data-strip]')!;
+  const view = strip.querySelector<HTMLElement>('[data-view]')!;
+  /* Tabbing to a logo outside the window scrolls the row; put it back afterwards. With less motion the person scrolls it. */
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  strip.addEventListener('focusout', (e) => { if (!calm.matches && !view.contains(e.relatedTarget as Node | null)) view.scrollLeft = 0; });
+</script>

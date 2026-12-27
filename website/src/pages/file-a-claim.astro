@@ -1,0 +1,101 @@
+---
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import { site } from '../data/site';
+---
+<Base title="File a claim" description="Call the Excel Planning Solutions claims line to report a claim. Steps to take after a car accident or home damage, and what to have ready." chat={false}>
+  <section class="on-navy hero">
+    <div class="wrap top">
+      <div class="stack">
+        <h1>File a claim</h1>
+        <p class="lead">We help you report it and follow it through.</p>
+        <p class="emerg">If anyone is hurt or in danger, call 911 first.</p>
+      </div>
+      <a class="line" href={site.phoneHref}>
+        <span>Claims line</span><strong>{site.phone}</strong><span>{site.claimsHours}</span><span class="night">After hours, call the claims number on your insurance ID card first.</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="after mist">
+    <div class="wrap closing">
+      <div class="stack">
+        <h2>Claim after hours or on a weekend?</h2>
+        <p>Do not wait for us. Call the claims number on your policy, ID card or your insurance company's website. Flood claims go to your flood insurer. Then call us and we will follow up.</p>
+      </div>
+      <div class="btns"><a class="btn btn-line" href="/companies">Find your insurance company</a></div>
+    </div>
+  </section>
+  <section class="section">
+    <div class="wrap" data-tabs>
+      <h2>What happened?</h2>
+      <div class="tabbar pick" aria-label="What happened"><a href="#car-accident" aria-selected="true"><Icon name="car" />Car accident</a><a href="#home-damage"><Icon name="house" />Home damage</a></div>
+      <div id="car-accident" data-panel><ol class="steps">
+        <li><strong>Call 911 if anyone is hurt.</strong> Do it before anything else.</li>
+        <li><strong>Get out of traffic.</strong> If the cars can move and it is safe, pull to the side. Turn on your hazard lights.</li>
+        <li><strong>Exchange information.</strong> Get the other driver's name, phone, insurance company and policy number, and their plate number.</li>
+        <li><strong>Take photos.</strong> Both cars, the plates, the road and any damage.</li>
+        <li><strong>Stick to the facts.</strong> Do not argue about fault. Ask for a police report if anyone is hurt or the damage is serious.</li>
+        <li><strong>Note witnesses.</strong> Ask for names and phone numbers.</li>
+        <li><strong>Report it to your insurance company soon.</strong> Most policies require prompt notice, and waiting can make a claim harder to prove.</li>
+        <li><strong>Call us.</strong> <a href={site.phoneHref}>{site.phone}</a>. After hours, call the number on your policy.</li>
+      </ol></div>
+      <div id="home-damage" data-panel hidden><ol class="steps">
+        <li><strong>Get everyone safe.</strong> Call 911 for fire, injury or a break-in in progress.</li>
+        <li><strong>Stop more damage if you can.</strong> Turn off the water at the main valve. Cover broken windows or a hole in the roof. If there is standing water, stay away from outlets and the breaker box.</li>
+        <li><strong>Photograph and video everything.</strong> Do it before you clean up, if it is safe. Do not hold off stopping more damage to get photos.</li>
+        <li><strong>Keep damaged items.</strong> Hold on to them until your claim is reviewed. Keep receipts for emergency repairs.</li>
+        <li><strong>Be careful who you sign with.</strong> Talk to your adjuster before you sign with a roofer or contractor. In Texas it is illegal for a contractor to waive or pay your deductible.</li>
+        <li><strong>Report it to your insurance company soon.</strong> Most policies require prompt notice, and waiting can make a claim harder to prove.</li>
+        <li><strong>Call us.</strong> <a href={site.phoneHref}>{site.phone}</a>. After hours, call the number on your policy.</li>
+      </ol></div>
+    </div>
+  </section>
+
+  <section class="section mist">
+    <div class="wrap two">
+      <div class="stack">
+        <h2>Have this ready when you call</h2>
+      </div>
+      <dl class="rules">
+        <div><dt>Your details</dt><dd>Your name, phone number and policy number if you have it.</dd></div>
+        <div><dt>What happened</dt><dd>The date, time and place, and a short description.</dd></div>
+        <div><dt>Other people</dt><dd>Names and contact details of other drivers or witnesses, and the police report number if there is one.</dd></div>
+        <div><dt>Photos</dt><dd>Pictures of the damage, on your phone.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+</Base>
+<style>
+  .hero { padding-block: clamp(3rem, 7vw, 5.5rem); }
+  .top { display: grid; gap: 2.5rem; }
+  .hero .line { display: grid; gap: .6rem; padding: clamp(1.75rem, 4vw, 3rem); border-radius: var(--radius-lg); background: #fff; text-decoration: none; font-weight: 550; } .top .line.line { color: var(--navy); } .night { max-width: 24rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+  .hero .line:hover strong { text-decoration: underline; text-decoration-thickness: 3px; }
+  .line strong { color: var(--navy); font-size: clamp(2rem, 4.3vw, 3.4rem); font-weight: 650; letter-spacing: -.01em; line-height: 1.1; white-space: nowrap; }
+  @media (min-width: 900px) { .top { grid-template-columns: 1fr auto; align-items: center; gap: 4rem; } }
+  .after { padding-block: clamp(2.25rem, 4.5vw, 3.5rem); } .after h2 { font-size: clamp(1.6rem, 2.4vw, 2rem); }
+  .emerg { font-size: 1.25rem; font-weight: 650; color: var(--white); }
+  .two, .closing { display: grid; gap: 2rem; grid-template-columns: minmax(0, 1fr); }
+  .pick { margin: 1.75rem 0 2.25rem; }
+  @media (min-width: 900px) { [data-panel] .steps { columns: 2; column-gap: 4rem; border-top: 0; } [data-panel] .steps li { break-inside: avoid; } }
+  .steps { counter-reset: s; list-style: none; padding: 0; border-top: 1px solid var(--line); }
+  .steps li { counter-increment: s; position: relative; padding: 1.1rem 0 1.1rem 2.75rem; border-bottom: 1px solid var(--line); font-size: 1.125rem; }
+  .steps li::before { content: counter(s); position: absolute; left: 0; top: 1.05rem; font-weight: 750; color: var(--navy); font-size: 1.25rem; width: 2rem; }
+  .steps strong { color: var(--navy); }
+  .rules { border-top: 1px solid var(--line); }
+  .rules div { padding-block: 1rem; border-bottom: 1px solid var(--line); }
+  .mist .rules, .mist .rules div { border-color: #bccbe0; }
+  .rules dt { font-weight: 650; color: var(--navy); }
+  .mist .steps, .mist .steps li { border-color: #bccbe0; }
+  .closing a:not(.btn) { display: inline-block; padding-block: 0.5rem; overflow-wrap: anywhere; }
+  @media (min-width: 900px) {
+    .two { grid-template-columns: 1fr 1.5fr; gap: 4rem; }
+    .closing { grid-template-columns: 1fr auto; align-items: center; gap: 3rem; }
+  }
+  @media (max-width: 760px) {
+    .hero { padding-block: 1.75rem; } .top { gap: 1.25rem; } .emerg { font-size: 1.0625rem; } .hero .line { gap: .3rem; padding: 1.1rem 1.25rem; } .night { padding-top: .6rem; margin-top: .3rem; font-size: .9375rem; }
+    .after { padding-block: 1.75rem; } .closing { gap: 1.1rem; } .pick { margin-block: 1rem 1.25rem; } .steps li { padding: .75rem 0 .75rem 2.1rem; font-size: 1rem; } .steps li::before { top: .7rem; font-size: 1.125rem; }
+    .two { gap: 1rem; } .rules div { padding-block: .7rem; }
+  }
+</style>

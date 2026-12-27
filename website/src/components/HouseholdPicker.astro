@@ -1,0 +1,85 @@
+---
+/** "Tell us about your household" → which coverages to ask about. Works without JS: every row shows. */
+import { site } from '../data/site';
+
+const L = { home: '/insurance/homeowners-insurance', auto: '/insurance/auto-insurance', health: '/insurance/health-insurances', life: '/insurance/life-insurances', tax: '/insurance/tax-advantage-solutions' };
+const facts = [
+  { id: 'own', label: 'We own our home', on: true, asks: [
+    { name: 'Homeowners', text: 'Pays to repair or rebuild the house and replace what is inside.', href: L.home },
+    { name: 'Water coverage', text: 'Slab leaks, slow hidden leaks and sewer backups usually need added coverage.', href: L.home },
+    { name: 'Flood', text: 'A separate policy. New ones usually start after a 30-day wait.', href: L.home } ] },
+  { id: 'drive', label: 'We drive', on: true, asks: [
+    { name: 'Liability', text: 'Pays for injuries and damage you cause to someone else.', href: L.auto },
+    { name: 'Uninsured driver', text: 'Helps when the driver who hits you has little or no insurance.', href: L.auto } ] },
+  { id: 'health', label: 'We buy our own health plan', on: false, asks: [
+    { name: 'ACA marketplace plan', text: 'Full health coverage, with subsidies if your household qualifies.', href: L.health },
+    { name: 'Dental and vision', text: 'Checkups, fillings, eye exams, glasses and contacts.', href: L.health } ] },
+  { id: 'medicare', label: 'Someone is 65 or older', on: false, asks: [
+    { name: 'Medicare supplement', text: 'Helps with costs Original Medicare leaves to you. Timing matters, so ask early.', href: L.health } ] },
+  { id: 'kids', label: 'People rely on my income', on: false, asks: [
+    { name: 'Term or permanent life', text: 'Money for your family to live on and pay debts after your death.', href: L.life },
+    { name: 'Mortgage protection', text: 'Life insurance sized to your home loan.', href: L.tax } ] },
+  { id: 'college', label: 'Kids will go to college', on: false, asks: [
+    { name: 'College funding', text: 'A savings plan for tuition that starts while they are young.', href: L.tax } ] },
+  { id: 'retire', label: 'Thinking about retirement', on: false, asks: [
+    { name: 'Retirement planning', text: 'Savings and annuities that can become income later.', href: L.tax } ] },
+];
+---
+<div class="pick">
+  <fieldset class="on-navy">
+    <legend>Check what fits your household</legend>
+    {facts.map((f) => (
+      <label><input type="checkbox" value={f.id} checked={f.on} /><span>{f.label}</span></label>
+    ))}
+  </fieldset>
+  <div class="out">
+    <h3>Ask us about these</h3>
+    <ul class="rows">
+      {facts.flatMap((f) => f.asks.map((a) => (
+        <li data-for={f.id}><a href={a.href}>{a.name}</a><p>{a.text}</p></li>
+      )))}
+    </ul>
+    <p class="sr-only" role="status"></p>
+    <p class="none" hidden>Check at least one box and we'll show you where to start.</p>
+    <div class="btns"><a class="btn btn-gold" href="/quote">Get a quote</a><a class="btn btn-line" href={site.bookingHref}>Book a call</a></div>
+  </div>
+</div>
+<style>
+  .pick { display: grid; grid-template-columns: minmax(17rem, 5fr) 7fr; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+  fieldset { border: 0; margin: 0; padding: clamp(1.5rem, 3vw, 2.5rem); min-width: 0; }
+  legend { float: left; width: 100%; padding: 0; margin-bottom: 1.25rem; color: #fff; font-size: 1.5rem; font-weight: 700; line-height: 1.3; }
+  label { clear: both; display: flex; align-items: center; gap: .9rem; min-height: 3.25rem; padding: .5rem 0; cursor: pointer; font-weight: 550; border-top: 1px solid var(--navy-line); color: #fff; font-size: 1.125rem; min-height: 3.75rem; }
+  label:hover span { text-decoration: underline; text-underline-offset: .25em; }
+  input { flex: none; appearance: none; display: grid; place-items: center; width: 1.6rem; height: 1.6rem; margin: 0; border: 2px solid #8da1c6; border-radius: 5px; cursor: pointer; }
+  input:checked { background: var(--gold); border-color: var(--gold); }
+  input:checked::after { content: ""; width: .4rem; height: .8rem; border: solid var(--navy-deep); border-width: 0 3px 3px 0; transform: rotate(45deg) translate(-1px, -1px); }
+  .out { display: flex; flex-direction: column; padding: clamp(1.5rem, 3vw, 2.5rem); }
+  h3 { font-size: 1.5rem; }
+  .rows { margin-block: 1rem 2rem; }
+  .rows li { display: grid; grid-template-columns: 12rem 1fr; gap: .25rem 1.5rem; padding-block: .8rem; border-top: 1px solid var(--line); }
+  .rows li[hidden] { display: none; }
+  .rows a { font-weight: 700; } .rows p, .none { color: var(--muted); }
+  .none { margin-block: 1rem 2rem; }
+  .btns { margin-top: auto; }
+  @media (max-width: 860px) { .pick { grid-template-columns: 1fr; } .out { min-height: 0; } label { min-height: 2.75rem; padding: .3rem 0; font-size: 1.0625rem; } legend { margin-bottom: .75rem; } }
+  @media (max-width: 560px) { .rows li { grid-template-columns: 1fr; padding-block: .65rem; } .rows p { font-size: 1rem; line-height: 1.45; } }
+  @media (max-width: 560px) {
+    fieldset, .out { padding: 1.1rem 1.1rem 1.25rem; } legend { font-size: 1.125rem; margin-bottom: .5rem; } label { min-height: 2.6rem; padding: 0; font-size: 1rem; } input { width: 1.4rem; height: 1.4rem; }
+    h3 { font-size: 1.125rem; } .rows { margin-block: .6rem 1rem; } .rows li { padding-block: 0; } .rows a { display: flex; align-items: center; justify-content: space-between; min-height: 2.6rem; text-decoration: none; } .rows a::after { content: ''; width: .5rem; height: .5rem; margin-right: .2rem; border: solid var(--gold-deep); border-width: 2px 2px 0 0; transform: rotate(45deg); } .rows p { display: none; }
+  }
+</style>
+<script>
+  const root = document.querySelector('.pick')!;
+  const boxes = [...root.querySelectorAll<HTMLInputElement>('input')];
+  const rows = [...root.querySelectorAll<HTMLElement>('[data-for]')];
+  const none = root.querySelector<HTMLElement>('.none')!;
+  const status = root.querySelector<HTMLElement>('[role=status]')!;
+  const sync = (announce: boolean) => {
+    const on = new Set(boxes.filter((b) => b.checked).map((b) => b.value));
+    rows.forEach((r) => { r.hidden = !on.has(r.dataset.for!); });
+    none.hidden = on.size > 0;
+    if (announce) status.textContent = on.size ? `${rows.filter((r) => !r.hidden).length} coverages to ask about` : none.textContent;
+  };
+  root.addEventListener('change', () => sync(true));
+  sync(false);
+</script>

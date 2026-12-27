@@ -1,0 +1,117 @@
+---
+/** Chat assistant. Runs in the browser on the site's own answers: no AI service, nothing typed leaves the page. */
+import { site } from '../data/site';
+---
+<div class="chat">
+  <button class="open btn btn-navy" type="button" aria-expanded="false" aria-controls="chat">
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h14v10H9l-4 3.2V14H3z" /></svg>
+    <span>Ask a question</span>
+  </button>
+  <section id="chat" class="box" role="dialog" aria-labelledby="chat-t" hidden>
+    <header class="on-navy"><div><h2 id="chat-t">EPS assistant</h2><p>Automated. General information, not a quote.</p></div><button class="x" type="button">Close</button></header>
+    <div class="log" role="log" aria-live="polite" tabindex="0" aria-label="Conversation"></div>
+    <form><label class="sr-only" for="chat-q">Your question</label><input id="chat-q" autocomplete="off" maxlength="200" placeholder="Type your question" /><button class="btn btn-gold">Send</button></form>
+    <p class="foot">Rather talk? <a href={site.phoneHref}>{site.phone}</a></p>
+  </section>
+</div>
+<style is:global>
+  .chat .open { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 40; gap: .6rem; background: var(--navy); color: #fff; border: 1.5px solid #6c83ae; border-radius: 99px; box-shadow: 0 8px 24px rgb(10 25 53 / .28); }
+  .chat .open:hover { background: #1d3a6e; }
+  .chat .box { position: fixed; right: 1.25rem; bottom: 1.25rem; z-index: 60; display: flex; flex-direction: column; width: 25.5rem; height: min(41rem, calc(100dvh - 7rem)); background: #fff; border-radius: var(--radius-lg); overflow: hidden; box-shadow: 0 24px 64px rgb(10 25 53 / .34); }
+  .chat .box[hidden], .chat .open[hidden] { display: none; }
+  .chat header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 3px solid var(--gold); }
+  .chat h2 { font-size: 1.5rem; } .chat header p { font-size: .9375rem; }
+  .chat .x { min-height: 2.75rem; padding: .4rem .9rem; color: #fff; background: none; border: 1.5px solid #6c83ae; border-radius: var(--radius); font-weight: 600; cursor: pointer; }
+  .chat .log { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 1.25rem; font-size: 1rem; line-height: 1.5; }
+  .chat .log > * + * { margin-top: .75rem; }
+  .chat .bot { max-width: 92%; padding: .8rem 1rem; background: var(--mist); border-radius: 4px 12px 12px 12px; }
+  .chat .bot > * + * { margin-top: .5rem; } .chat .bot ul { padding-left: 1.1rem; } .chat .bot li + li { margin-top: .3rem; }
+  .chat .me { width: fit-content; max-width: 85%; margin-left: auto; padding: .6rem 1rem; background: var(--navy); color: #fff; border-radius: 12px 12px 4px 12px; overflow-wrap: anywhere; }
+  .chat .opts { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .chat .opts :is(button, a) { min-height: 2.75rem; display: inline-flex; align-items: center; padding: .45rem .95rem; text-align: left; line-height: 1.25; color: var(--navy); background: #fff; border: 1.5px solid #8da1c6; border-radius: var(--radius); font-weight: 600; font-size: 1rem; text-decoration: none; cursor: pointer; }
+  .chat .opts :is(button, a):hover { border-color: var(--navy); background: var(--mist); }
+  .chat .opts a.go { background: var(--gold); border-color: var(--gold); color: var(--navy-deep); }
+  .chat form { display: flex; gap: .5rem; padding: .85rem 1rem 0; border-top: 1px solid var(--line); }
+  .chat input { flex: 1; min-width: 0; min-height: 2.875rem; padding: .5rem .9rem; border: 1.5px solid #5f769d; border-radius: var(--radius); color: var(--ink); }
+  .chat form .btn { min-height: 2.875rem; padding-inline: 1.1rem; }
+  .chat .foot { padding: .6rem 1rem .85rem; background: none; font-size: .9375rem; color: var(--muted); }
+  .chat :focus-visible { outline-color: var(--blue); } .chat .on-navy :focus-visible { outline-color: var(--gold); }
+  @media (max-width: 600px) { .chat .box { inset: auto 0 0; width: auto; height: calc(100dvh - 4.25rem); border-radius: var(--radius-lg) var(--radius-lg) 0 0; } .chat .open { right: .9rem; bottom: .9rem; width: 3.125rem; height: 3.125rem; min-height: 0; padding: 0; } .chat .open svg { width: 24px; height: 24px; } .chat .open span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+  @media print { .chat { display: none; } }
+</style>
+<script>
+  import { search } from '../data/search';
+  import type { Entry, Flow } from '../data/chat';
+  type Data = { entries: Entry[]; flows: Record<string, Flow>; compare: string[]; phone: string; tel: string; book: string };
+  const $ = <T extends Element>(s: string) => document.querySelector<T>(`.chat ${s}`)!;
+  const open = $<HTMLButtonElement>('.open'), box = $<HTMLElement>('.box'), log = $<HTMLElement>('.log'), form = $<HTMLFormElement>('form'), input = $<HTMLInputElement>('input');
+  const phone = $<HTMLAnchorElement>('.foot a');
+  let data: Data | undefined;
+
+  const el = (tag: string, cls: string, ...kids: (Node | string)[]) => { const e = document.createElement(tag); if (cls) e.className = cls; e.append(...kids); return e; };
+  const add = (e: HTMLElement) => { log.append(e); e.scrollIntoView({ block: 'nearest' }); return e; };
+  const bot = (...kids: (Node | string)[]) => add(el('div', 'bot', ...kids.map((k) => (typeof k === 'string' ? el('p', '', k) : k))));
+  const me = (t: string) => { const m = add(el('p', 'me', t)); log.scrollTop = m.offsetTop - log.offsetTop - 12; };
+  type Opt = { label: string; run?: () => void; href?: string; main?: boolean };
+  const opts = (list: Opt[]) => {
+    const wrap = el('div', 'opts');
+    for (const o of list) {
+      if (o.href) { const a = el('a', o.main ? 'go' : '', o.label) as HTMLAnchorElement; a.href = o.href; wrap.append(a); continue; }
+      const b = el('button', '', o.label) as HTMLButtonElement; b.type = 'button';
+      b.onclick = () => { wrap.remove(); me(o.label); log.focus({ preventScroll: true }); o.run!(); };
+      wrap.append(b);
+    }
+    add(wrap);
+  };
+  const people = (): Opt[] => [{ label: `Call ${data!.phone}`, href: data!.tel }, { label: 'Book a call', href: data!.book }];
+
+  const menu = () => opts([
+    { label: 'Help me choose coverage', run: choose },
+    { label: 'Compare plan types', run: compare },
+    { label: 'Report a claim', run: () => reply('file a claim') },
+    { label: 'Get a quote', href: '/quote' },
+  ]);
+  const compare = () => { bot('Which one do you want to compare?'); opts(data!.compare.map((t) => ({ label: t, run: () => reply(t) }))); };
+  const choose = () => { bot('What do you want to protect?'); opts(Object.values(data!.flows).map((f) => ({ label: f.label, run: () => step(f, 0, []) }))); };
+  const step = (f: Flow, i: number, got: string[]) => {
+    if (i < f.steps.length) {
+      bot(f.steps[i].q);
+      return opts(f.steps[i].o.map((o) => ({ label: o.label, run: () => step(f, i + 1, [...got, ...(o.add ?? [])]) })));
+    }
+    bot('Ask your agent about these:', el('ul', '', ...[...new Set(got)].map((g) => el('li', '', g))), 'Mention these when you call or fill in the form. This is a starting list, not a recommendation to buy. An agent will check it against your details.');
+    opts([f.quote ? { label: 'Get a quote', href: '/quote', main: true } : { label: 'Book a call', href: data!.book, main: true }, { label: 'Read more', href: f.href }, { label: 'Start over', run: choose }]);
+  };
+
+  const reply = (q: string) => {
+    if (/\b(911|hurt|injur\w*|bleeding|emergency|suicid\w*)\b/i.test(q)) bot('If anyone is hurt or in danger, call 911 now.');
+    if (/(^|\D)(\d{3}-\d{2}-\d{4}|\d{9}|\d{13,16})(\D|$)/.test(q)) bot('Please do not type Social Security, bank or card numbers here.');
+    const hits = search(data!.entries, q);
+    if (!hits.length) {
+      bot('I do not have an answer for that. An agent can help, or try one of these.');
+      return opts([{ label: 'Help me choose coverage', run: choose }, ...people()]);
+    }
+    const [e, ...more] = hits;
+    bot(el('strong', '', e.t), e.a);
+    const call = e.a.includes(data!.phone);
+    opts([...(call ? [{ label: `Call ${data!.phone}`, href: data!.tel, main: true }] : []), ...(e.h ? [{ label: e.l!, href: e.h, main: !call }] : []), ...more.slice(0, 2).map((m) => ({ label: m.t, run: () => reply(m.t) }))]);
+  };
+
+  const show = async (on: boolean) => {
+    box.hidden = !on; open.hidden = on; open.setAttribute('aria-expanded', String(on));
+    if (!on) return open.focus();
+    /* On a phone, focusing the box would raise the keyboard over the choices. */
+    (matchMedia('(pointer: fine)').matches ? input : log).focus();
+    await load();
+  };
+  const load = async () => {
+    if (data) return;
+    log.replaceChildren();
+    try { const r = await fetch('/chat.json'); if (!r.ok) throw r.status; data = await r.json(); }
+    catch { bot('The assistant could not load. Please call us, or send your question with the contact form.'); opts([{ label: `Call ${phone.textContent}`, href: phone.href, main: true }, { label: 'Contact form', href: '/contact' }]); return; }
+    bot('Hi. I can explain coverage, compare plan types, or help you work out what to ask for.'); menu();
+  };
+  open.onclick = () => show(true);
+  $<HTMLButtonElement>('.x').onclick = () => show(false);
+  box.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); show(false); } });
+  form.addEventListener('submit', async (e) => { e.preventDefault(); const q = input.value.trim(); if (!q) return; if (!data) { await load(); if (!data) return; } input.value = ''; log.querySelectorAll('.opts').forEach((o) => o.remove()); me(q); reply(q); });
+</script>

@@ -1,0 +1,151 @@
+---
+/** The website's own form for a message or a quote. Sends to the database function in src/data/requests.ts. */
+import { icons } from '../data/icons';
+import { site, lines } from '../data/site';
+import { requestApi, consent } from '../data/requests';
+interface Props { kind: 'contact' | 'quote' }
+const { kind } = Astro.props;
+const quote = kind === 'quote';
+const pic: Record<string, string> = { 'health-insurances': 'stethoscope', 'homeowners-insurance': 'house', 'auto-insurance': 'car', 'life-insurances': 'hand-heart', 'business-insurance': 'store', 'tax-advantage-solutions': 'piggy-bank' };
+const items = lines.map((l) => {
+  const icon = icons[pic[l.slug]];
+  if (!icon) throw new Error(`RequestForm: no icon for ${l.slug}`);
+  return { ...l, icon };
+});
+type Field = { n: string; l: string; o?: string[]; num?: boolean; wide?: boolean };
+/** Optional questions, shown once that insurance is picked */
+const more: Record<string, Field[]> = {
+  'health-insurances': [
+    { n: 'Who needs coverage', l: 'Who needs coverage?', o: ['Just me', 'Me and my spouse', 'Me and my children', 'My family', 'Children only'] },
+    { n: 'Ages', l: 'Their ages' },
+    { n: 'Dental and vision', l: 'Add dental or vision?', o: ['Dental', 'Vision', 'Dental and vision', 'No'] },
+  ],
+  'homeowners-insurance': [
+    { n: 'Property address', l: 'Property address', wide: true }, { n: 'Square feet', l: 'Square feet', num: true }, { n: 'Roof year', l: 'Year the roof was built or replaced', num: true },
+    { n: 'Exterior walls', l: 'Exterior walls', o: ['Brick or stone', 'Wood or vinyl', 'Hardie board', 'Stucco', 'Other', 'Not sure'] }, { n: 'Roof', l: 'Roof', o: ['Shingles', 'Tiles', 'Metal', 'Other', 'Not sure'] },
+  ],
+  'auto-insurance': [{ n: 'Vehicles', l: 'Year, make and model of each vehicle', wide: true }, { n: 'Drivers', l: 'How many drivers?', num: true }],
+  'life-insurances': [{ n: 'Coverage amount', l: 'Coverage amount ($)', num: true }, { n: 'Years', l: 'For how many years?', num: true }],
+};
+---
+<form class="rf" data-request={kind} data-url={requestApi.url} data-key={requestApi.key} novalidate>
+  {quote && <fieldset class="pick"><legend>What do you want to cover?</legend>
+    <div class="tiles">{items.map((x) => <label><input type="checkbox" name="product" value={x.name} data-slug={x.slug} /><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={x.icon} /><span>{x.name}</span></label>)}</div>
+    <p class="err" id="e-product" data-err="product" hidden>Pick at least one.</p>
+  </fieldset>}
+  <div class="grid">
+    <p class="f"><label for="r-name">Name</label><input id="r-name" name="name" autocomplete="name" maxlength="120" required aria-describedby="e-name" /><span class="err" id="e-name" data-err="name" hidden>Enter your name.</span></p>
+    <p class="f"><label for="r-phone">Phone</label><input id="r-phone" name="phone" type="tel" autocomplete="tel" maxlength="40" required aria-describedby="e-phone" /><span class="err" id="e-phone" data-err="phone" hidden>Enter a phone number with area code.</span></p>
+    <p class="f"><label for="r-email">Email <i>optional</i></label><input id="r-email" name="email" type="email" autocomplete="email" maxlength="200" aria-describedby="e-email" /><span class="err" id="e-email" data-err="email" hidden>Check the email address.</span></p>
+    {quote ? <p class="f"><label for="r-zip">ZIP code <i>optional</i></label><input id="r-zip" name="zip" inputmode="numeric" autocomplete="postal-code" maxlength="10" /></p>
+      : <p class="f"><label for="r-topic">How can we help? <i>optional</i></label><select id="r-topic" name="topic"><option value="">Choose one</option>{['Get a new quote', 'Request policy documents', 'File a claim', 'Something else'].map((o) => <option>{o}</option>)}</select></p>}
+  </div>
+  {quote && items.filter((x) => more[x.slug]).map((x) => (
+    <fieldset class="extra" data-extra-for={x.slug} hidden><legend>{x.name} <i>optional</i></legend><div class="grid">
+      {more[x.slug].map((q, i) => { const id = `r-${x.slug}-${i}`; return <p class:list={['f', { wide: q.wide }]}><label for={id}>{q.l}</label>{q.o ? <select id={id} data-detail={q.n}><option value="">Choose one</option>{q.o.map((o) => <option>{o}</option>)}</select> : <input id={id} data-detail={q.n} inputmode={q.num ? 'numeric' : undefined} maxlength="300" />}</p>; })}
+    </div></fieldset>))}
+  <p class="f"><label for="r-msg">{quote ? 'Anything else?' : 'Message'} <i>optional</i></label><textarea id="r-msg" name="message" rows={quote ? 3 : 4} maxlength="4000" aria-describedby="r-safe"></textarea><small id="r-safe">Please leave out Social Security, bank and card numbers.</small></p>
+  <p class="hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off" /></label></p>
+  <div class="ok"><label><input type="checkbox" name="consent" required={!quote} aria-describedby="e-consent" /><span data-consent>{consent.text}</span></label>
+    <p class="links"><a href={consent.privacy}>Privacy policy</a><a href={consent.terms}>Terms of service</a></p>
+    <p class="err" id="e-consent" data-err="consent" hidden>Tick the box so we can contact you, or call {site.phone}.</p></div>
+  <button class="btn btn-gold" type="submit">{quote ? 'Get my quote' : 'Send message'}</button>
+  <p class="fail" role="alert" data-fail hidden></p>
+  <noscript><p class="fail">This form needs JavaScript. Please call {site.phone}.</p></noscript>
+</form>
+<div class="done" data-done tabindex="-1" hidden>
+  <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" /><path d="m8 12.5 2.7 2.7L16 9.5" /></svg>
+  <h2>We got your request</h2><p>An agent will contact you. Need us sooner? Call <a href={site.phoneHref}>{site.phone}</a>.</p>
+</div>
+<script>
+  import { site } from '../data/site';
+  const form = document.querySelector<HTMLFormElement>('[data-request]')!;
+  const done = document.querySelector<HTMLElement>('[data-done]')!;
+  const fail = form.querySelector<HTMLElement>('[data-fail]')!, send = form.querySelector<HTMLButtonElement>('[type=submit]')!;
+  const quote = form.dataset.request === 'quote', label = send.textContent!;
+  const val = (n: string) => (form.elements.namedItem(n) as HTMLInputElement | null)?.value.trim() ?? '';
+  const products = () => [...form.querySelectorAll<HTMLInputElement>('[name=product]:checked')];
+  const agreed = () => (form.elements.namedItem('consent') as HTMLInputElement).checked;
+  const rules: Record<string, () => boolean> = {
+    product: () => !quote || products().length > 0,
+    name: () => val('name').length > 1,
+    phone: () => { const d = val('phone').replace(/\D/g, ''); return d.length >= 10 && d.length <= 15; },
+    email: () => !val('email') || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val('email')),
+    consent: () => quote || agreed(),
+  };
+  const mark = (n: string) => {
+    const good = rules[n](), e = form.querySelector<HTMLElement>(`[data-err=${n}]`);
+    if (e) e.hidden = good;
+    form.querySelectorAll(`[name=${n}]`).forEach((f) => (good ? f.removeAttribute('aria-invalid') : f.setAttribute('aria-invalid', 'true')));
+    return good;
+  };
+  const extras = () => {
+    const on = products().map((p) => p.dataset.slug);
+    form.querySelectorAll<HTMLElement>('[data-extra-for]').forEach((x) => { x.hidden = !on.includes(x.dataset.extraFor); });
+  };
+  /* A link such as /quote?for=auto-insurance starts with that insurance picked */
+  const want = new URLSearchParams(location.search).get('for');
+  form.querySelectorAll<HTMLInputElement>('[name=product]').forEach((p) => { if (p.dataset.slug === want) p.checked = true; });
+  extras();
+  form.addEventListener('input', (e) => {
+    const n = (e.target as HTMLInputElement).name;
+    if (n === 'product') extras();
+    if (rules[n] && form.querySelector(`[name=${n}][aria-invalid]`)) mark(n);
+  });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (send.disabled) return;
+    fail.hidden = true;
+    const wrong = Object.keys(rules).filter((n) => !mark(n));
+    if (wrong.length) { form.querySelector<HTMLElement>(`[name=${wrong[0]}]`)!.focus(); return; }
+    const details: Record<string, string> = {};
+    if (val('zip')) details['ZIP code'] = val('zip');
+    if (val('topic')) details.Topic = val('topic');
+    form.querySelectorAll<HTMLInputElement>('[data-extra-for]:not([hidden]) [data-detail]').forEach((f) => { if (f.value.trim()) details[f.dataset.detail!] = f.value.trim(); });
+    const finish = () => { form.hidden = true; done.hidden = false; done.focus({ preventScroll: true }); done.scrollIntoView({ block: 'center' }); };
+    /* Only a robot fills the hidden field */
+    if (val('website')) { finish(); return; }
+    send.disabled = true; send.textContent = 'Sending';
+    try {
+      const res = await fetch(form.dataset.url!, {
+        method: 'POST', signal: AbortSignal.timeout(20000),
+        headers: { 'Content-Type': 'application/json', apikey: form.dataset.key! },
+        body: JSON.stringify({ payload: { kind: form.dataset.request, name: val('name'), phone: val('phone'), email: val('email'), products: products().map((p) => p.value), message: val('message'), details, consent: agreed(), consent_text: form.querySelector('[data-consent]')!.textContent } }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      finish();
+    } catch {
+      fail.textContent = `Your request did not go through. Try again, or call ${site.phone}.`;
+      fail.hidden = false;
+    } finally { send.disabled = false; send.textContent = label; }
+  });
+</script>
+<style>
+  .rf, .done { padding: clamp(1.25rem, 3.5vw, 2.25rem); border: 1px solid var(--line); border-radius: var(--radius-lg); background: #fff; }
+  .rf { display: grid; gap: 1.25rem; }
+  fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+  legend { margin-bottom: .8rem; padding: 0; font-size: 1.25rem; font-weight: 700; color: var(--navy); }
+  i { font-style: normal; font-weight: 400; font-size: .875rem; color: var(--muted); }
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6rem; }
+  .tiles label { position: relative; display: grid; justify-items: center; align-content: center; gap: .45rem; min-height: 6rem; padding: .6rem; border: 1px solid #b9c6da; border-radius: var(--radius); font-weight: 600; font-size: .9375rem; line-height: 1.2; text-align: center; color: var(--navy); cursor: pointer; }
+  .tiles label:hover { border-color: var(--navy); } .tiles svg { color: var(--gold-text); }
+  .tiles input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .tiles label:has(:checked) { border-color: var(--navy); background: var(--navy); color: #fff; } .tiles label:has(:checked) svg { color: var(--gold); }
+  .tiles label:has(:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem 1.25rem; } .wide { grid-column: 1 / -1; }
+  .f { display: grid; align-content: start; gap: .35rem; max-width: none; }
+  .f label { font-size: .9375rem; font-weight: 650; color: var(--navy); }
+  .f :is(input, select, textarea) { width: 100%; min-height: 3rem; padding: .6rem .8rem; border: 1px solid #7f93b5; border-radius: var(--radius); background: #fff; color: var(--ink); font: inherit; }
+  .f textarea { resize: vertical; } .f small { color: var(--muted); font-size: .875rem; }
+  .f :is(input, select, textarea):focus-visible { outline: 3px solid var(--blue); outline-offset: 1px; }
+  [aria-invalid] { border-color: #b3261e !important; } .err, .fail { color: #a11d16; font-size: .9375rem; font-weight: 600; } .pick .err { margin-top: .5rem; }
+  .extra { padding: 1.1rem 1.25rem 1.25rem; border-radius: var(--radius); background: var(--mist); } .extra legend { float: left; width: 100%; font-size: 1.0625rem; } .extra .grid { clear: both; }
+  .hp { position: absolute; left: -9999px; }
+  .ok label { display: flex; align-items: flex-start; gap: .75rem; font-size: .875rem; line-height: 1.45; color: var(--muted); cursor: pointer; } .ok input { flex: none; width: 1.3rem; height: 1.3rem; margin: 0; accent-color: var(--navy); }
+  .links { display: flex; gap: 1.25rem; margin: .4rem 0 0 2.05rem; font-size: .875rem; } .ok .err { margin: .4rem 0 0 2.05rem; }
+  .btn[disabled] { opacity: .6; }
+  .done { display: grid; justify-items: center; gap: .8rem; padding-block: 4rem; text-align: center; } .done svg { color: var(--gold-deep); } .done:focus { outline: 0; }
+  :is(.rf, .done, .extra, .err, .fail)[hidden] { display: none; }
+  @media (max-width: 600px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tiles label { min-height: 5.25rem; } .grid { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 600px) { .rf { gap: 1rem; } legend { margin-bottom: .6rem; } .tiles { gap: .5rem; } .tiles label { grid-template-columns: auto minmax(0, 1fr); justify-items: start; align-items: center; min-height: 3.25rem; gap: .4rem; padding: .4rem .5rem; text-align: left; font-size: .8125rem; } .tiles svg { width: 20px; height: 20px; } .grid { gap: .9rem; } }
+</style>

@@ -1,0 +1,51 @@
+---
+import { Image } from 'astro:assets';
+import logo from '../assets/logo.png';
+import { site, lines } from '../data/site';
+---
+<footer class="foot on-navy">
+  <div class="wrap">
+    <div class="cols">
+      <div class="who">
+        <Image src={logo} alt="Excel Planning Solutions" width={340} />
+        <address>
+          <a href={site.mapHref}>{site.street}<br />{site.city}</a><br />
+          <a href={site.phoneHref}>{site.phone}</a><br />
+          <a href={`mailto:${site.email}`}>{site.email}</a>
+        </address>
+      </div>
+      <nav aria-label="Insurance"><h2>Insurance</h2><ul class="l">{lines.map((l) => <li><a href={l.href}>{l.name}</a></li>)}</ul></nav>
+      <nav aria-label="Help"><h2>Get help</h2><ul class="l">
+        <li><a href="/quote">Get a quote</a></li><li><a href="/file-a-claim">File a claim</a></li>
+        <li><a href={site.bookingHref}>Book an appointment</a></li><li><a href="/companies">Insurance companies</a></li><li><a href="/contact">Contact</a></li><li><a href="/">About us</a></li>
+      </ul></nav>
+      <nav aria-label="Social media"><h2>Follow us</h2><ul class="l">{site.social.map((s) => <li><a href={s.href}>{s.label}</a></li>)}</ul></nav>
+    </div>
+    <div class="end">
+      <p class="legal">Medicare supplement and ACA plans are sold by private insurance companies. {site.name} is not connected with or endorsed by the U.S. government, the federal Medicare program or HealthCare.gov. Coverage depends on the terms of your policy.</p>
+      <p>© {new Date().getFullYear()} {site.name}</p>
+      <p>Staff: <a href={site.agentHref} rel="nofollow">Agent login</a> <a href={site.adminHref} rel="nofollow">Admin login</a></p>
+    </div>
+  </div>
+</footer>
+<style>
+  .foot { background: var(--navy-deep); padding-block: 4rem 2rem; font-size: 1rem; }
+  .cols { display: grid; grid-template-columns: 1.5fr 1.3fr 1fr 1fr; gap: 2.5rem; }
+  .who img { width: 190px; margin-bottom: 1.5rem; }
+  address { font-style: normal; line-height: 1.9; }
+  h2 { font-family: inherit; font-weight: 700; font-size: 1rem; letter-spacing: 0; margin-bottom: .75rem; }
+  .l a { display: inline-block; padding-block: .45rem; }
+  .on-navy a:not(.btn) { color: var(--on-navy); text-decoration: none; }
+  .on-navy a:not(.btn):hover { color: #fff; text-decoration: underline; }
+  .end { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem 2rem; margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--navy-line); font-size: .9375rem; }
+  .end a { display: inline-block; padding: .6rem .35rem; }
+  .legal { flex: 1 0 100%; max-width: 90ch; }
+  @media (max-width: 900px) { .cols { grid-template-columns: 1fr 1fr; } .who { grid-column: 1 / -1; } }
+  @media (max-width: 760px) {
+    .foot { padding-block: 2.25rem 1.25rem; font-size: .9375rem; }
+    .cols { gap: 1.5rem 1.25rem; } .who img { width: 150px; margin-bottom: .75rem; } address { line-height: 1.75; }
+    h2 { margin-bottom: .25rem; } .l a { padding-block: .4rem; }
+    nav:last-child { grid-column: 1 / -1; display: flex; align-items: center; gap: 1.25rem; } nav:last-child h2 { margin: 0; } nav:last-child .l { display: flex; gap: 1.25rem; }
+    .end { gap: .25rem 1rem; margin-top: 1rem; padding-top: 1rem; font-size: .8125rem; line-height: 1.45; }
+  }
+</style>

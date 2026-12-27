@@ -1,0 +1,145 @@
+---
+import Icon from './Icon.astro';
+import type { Grid } from '../data/glance';
+interface Props { grid: Grid }
+const { grid } = Astro.props;
+const n = grid.cols.length;
+---
+<section class:list={['cg', n > 5 && 'six']} data-grid style={`--n:${n}`}>
+  <div class="top"><h2>{grid.title}</h2><p class="ask">{grid.ask}</p></div>
+  <div class="picks" role="group" aria-label={grid.ask} data-picks hidden>
+    {grid.cols.map((c, i) => (
+      <button type="button" aria-pressed={i === 0 ? 'true' : 'false'} data-pick={i}><Icon name={c.icon} size={22} /><span>{c.pick}</span></button>
+    ))}
+  </div>
+  <div class="tw" tabindex="0" role="region" aria-label={grid.title} data-tw>
+    <table>
+      <thead>
+        <tr>
+          <td></td>
+          {grid.cols.map((c, i) => (
+            <th scope="col" data-c={i} class={i === 0 ? 'on' : undefined}>
+              <div class="hd"><Icon name={c.icon} size={30} stroke={1.5} /><b class="nm">{c.name}</b><span class="wh">{c.who}</span></div>
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {grid.rows.map((r) => (
+          <tr>
+            <th scope="row">{r.label}</th>
+            {r.cells.map((v, i) => (
+              <td data-c={i} class={i === 0 ? 'on' : undefined}>
+                {v === true
+                  ? <><span class="ck" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span><span class="sr-only">Covered</span></>
+                  : v === false
+                  ? <><span class="dash" aria-hidden="true"></span><span class="sr-only">Not covered</span></>
+                  : typeof v === 'number'
+                  ? <span class="pct"><b>{v}%</b><span class="bar" aria-hidden="true"><i style={`width:${v}%`}></i></span></span>
+                  : <span class="t">{v}</span>}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  {grid.note && <p class="note">{grid.note}</p>}
+</section>
+
+<script>
+  const phone = matchMedia('(max-width: 760px)');
+  document.querySelectorAll<HTMLElement>('[data-grid]').forEach((g) => {
+    const btns = [...g.querySelectorAll<HTMLButtonElement>('[data-pick]')];
+    const tw = g.querySelector<HTMLElement>('[data-tw]');
+    const pick = (i: number) => {
+      btns.forEach((b, j) => b.setAttribute('aria-pressed', String(i === j)));
+      g.querySelectorAll<HTMLElement>('[data-c]').forEach((el) => el.classList.toggle('on', Number(el.dataset.c) === i));
+    };
+    btns.forEach((b, i) => b.addEventListener('click', () => pick(i)));
+    g.querySelectorAll<HTMLElement>('thead [data-c]').forEach((th) => th.addEventListener('click', () => pick(Number(th.dataset.c))));
+    g.querySelector('[data-picks]')?.removeAttribute('hidden');
+    g.classList.add('js');
+    const focusable = () => { if (!tw) return; if (phone.matches) tw.removeAttribute('tabindex'); else tw.tabIndex = 0; };
+    phone.addEventListener('change', focusable);
+    focusable();
+    pick(0);
+  });
+</script>
+
+<style>
+  .cg { --r: 14px; }
+  @media (min-width: 1340px) { .six .picks { flex-wrap: nowrap; } .six .picks button { flex: 1 1 auto; justify-content: center; padding-inline: .6rem; gap: .5rem; font-size: 1rem; white-space: nowrap; } }
+  .ask { margin-top: .6rem; font-family: var(--serif); font-size: clamp(1.35rem, 2vw, 1.65rem); line-height: 1.3; color: var(--muted); }
+  .picks { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.5rem; }
+  .picks button { display: inline-flex; align-items: center; gap: .6rem; min-height: 3rem; padding: .5rem 1.15rem; border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--white); color: var(--ink); font-weight: 650; line-height: 1.25; text-align: left; cursor: pointer; transition: background-color .15s, border-color .15s, color .15s; }
+  .picks button:hover { border-color: var(--navy); }
+  .picks button :global(svg) { flex: none; color: var(--gold-deep); }
+  .picks button[aria-pressed=true] { background: var(--navy); border-color: var(--navy); color: var(--white); }
+  .picks button[aria-pressed=true] :global(svg) { color: var(--gold); }
+
+  .tw { margin-top: 1.75rem; padding-block: var(--r); overflow-x: auto; overscroll-behavior-x: contain; }
+  table { width: 100%; min-width: calc(12rem + var(--n) * 9rem); max-width: calc(20rem + var(--n) * 16rem); border-collapse: separate; border-spacing: 0; table-layout: fixed; isolation: isolate; text-align: center; }
+  th, td { position: relative; padding: 1.1rem .75rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  thead td { width: clamp(11rem, 26%, 20rem); }
+  thead th { padding-top: 1.5rem; vertical-align: bottom; cursor: pointer; }
+  thead th:not(.on):hover { background: var(--mist); border-radius: var(--radius) var(--radius) 0 0; }
+  tbody th { padding-left: 0; text-align: left; font-weight: 650; line-height: 1.35; color: var(--ink); }
+  tbody tr:last-child > * { border-bottom: 0; }
+  td { --fg: var(--ink); --ckbg: var(--navy); --ckfg: var(--white); --ckbd: var(--navy); --track: var(--line); --fill: var(--blue); --dash: var(--muted); color: var(--fg); }
+  td.on { --fg: var(--white); --ckbg: transparent; --ckfg: var(--gold); --ckbd: var(--gold); --track: var(--navy-line); --fill: var(--gold); --dash: var(--on-navy); }
+
+  .hd { display: flex; flex-direction: column; align-items: center; gap: .3rem; }
+  .hd :global(svg) { margin-bottom: .25rem; color: var(--gold-deep); }
+  .nm { font-size: 1.125rem; line-height: 1.2; color: var(--navy); }
+  .wh { font-size: .9375rem; line-height: 1.35; color: var(--muted); }
+  th.on .hd :global(svg) { color: var(--gold); }
+  th.on .nm { color: var(--white); }
+  th.on .wh { color: var(--on-navy); }
+
+  .on { border-bottom-color: var(--navy-line); }
+  .on::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--navy); }
+  thead th.on::before { top: calc(-1 * var(--r)); border-radius: var(--r) var(--r) 0 0; }
+  tbody tr:last-child td.on::before { bottom: calc(-1 * var(--r)); border-radius: 0 0 var(--r) var(--r); }
+
+  .ck { display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; border: 1.5px solid var(--ckbd); background: var(--ckbg); color: var(--ckfg); }
+  .ck svg { width: 1rem; height: 1rem; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+  .dash { display: inline-block; width: .9rem; height: 2px; border-radius: 2px; background: var(--dash); opacity: .75; vertical-align: middle; }
+  .t { display: block; font-weight: 600; line-height: 1.35; text-wrap: balance; }
+  .pct { display: grid; gap: .45rem; max-width: 9rem; margin-inline: auto; }
+  .pct b { font-size: 1.25rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .bar { display: block; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 3px; background: var(--fill); }
+  .note { margin-top: 1.25rem; max-width: none; font-size: .9375rem; line-height: 1.5; color: var(--muted); }
+
+  @media (min-width: 900px) {
+    .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1.25rem; } .ask { margin: 0; }
+    .picks { margin-top: clamp(.9rem, 2vh, 1.5rem); } .tw { margin-top: clamp(.5rem, 1.6vh, 1.75rem); }
+    th, td { padding-block: clamp(.45rem, 1.35vh, 1.1rem); } thead th { padding-top: clamp(.4rem, 1.4vh, 1.5rem); }
+    .ck { width: 1.75rem; height: 1.75rem; } .note { margin-top: clamp(.5rem, 1.4vh, 1.25rem); }
+  }
+  @media (max-width: 760px) {
+    .js .picks { display: grid; grid-template-columns: 1fr 1fr; }
+    .js .picks button { padding-inline: .8rem; gap: .5rem; font-size: 1rem; }
+    .js .tw { margin-top: 1.5rem; padding: 0; overflow: visible; }
+    .js table { display: block; min-width: 0; max-width: none; }
+    .js thead, .js thead tr, .js tbody { display: block; }
+    .js thead td, .js thead th:not(.on) { display: none; }
+    .js thead th.on { display: block; padding: 1.25rem; border: 0; border-radius: var(--r) var(--r) 0 0; background: var(--navy); text-align: left; cursor: default; }
+    .js thead th.on::before, .js td.on::before { display: none; }
+    .js .hd { display: grid; grid-template-columns: auto 1fr; align-items: center; justify-items: start; column-gap: 1rem; row-gap: .1rem; }
+    .js .hd :global(svg) { grid-row: 1 / 3; width: 36px; height: 36px; margin: 0; }
+    .js tbody { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--r) var(--r); }
+    .js tbody tr { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .95rem 1.1rem; border-bottom: 1px solid var(--line); }
+    .js tbody tr:last-child { border-bottom: 0; }
+    .js tbody tr > :not(.on):not([scope=row]) { display: none; }
+    .js tbody th, .js tbody td { width: auto; padding: 0; border: 0; }
+    .js tbody th { flex: 1; }
+    .js td.on { --fg: var(--ink); --ckbg: var(--navy); --ckfg: var(--white); --ckbd: var(--navy); --track: var(--line); --fill: var(--blue); --dash: var(--muted); flex: none; max-width: 52%; text-align: right; }
+    .js .pct { width: 6.5rem; margin-inline: 0; }
+  }
+  @media (max-width: 760px) {
+    .ask { margin-top: .3rem; font-size: 1.1875rem; } .picks { margin-top: 1rem; gap: .5rem; } .js .picks button { min-height: 2.9rem; padding: .35rem .7rem; font-size: .9375rem; }
+    .js .tw { margin-top: 1rem; } .js thead th.on { padding: .9rem 1.1rem; } .js .hd :global(svg) { width: 30px; height: 30px; } .js tbody tr { padding-block: .7rem; } .ck { width: 1.6rem; height: 1.6rem; } .note { margin-top: .8rem; font-size: .875rem; }
+  }
+</style>

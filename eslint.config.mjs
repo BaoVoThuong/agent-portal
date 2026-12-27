@@ -13,6 +13,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "datasync/**/*.js",
     "next-env.d.ts",
+    // The marketing website: its own Astro project and Vercel project.
+    "website/**",
   ]),
 ]);
 

@@ -1,0 +1,53 @@
+---
+/** The company's Jotform in an iframe, so requests reach the same inbox as before. */
+import { site } from '../data/site';
+interface Props { src: string; title: string; height?: number }
+const { src, title, height = 900 } = Astro.props;
+---
+<div class="embed" data-form-embed>
+  <div class="frame">
+    <div class="wait" aria-hidden="true"><p>Loading the form</p>{[0, 1, 2].map(() => <div class="f"><i></i><b></b></div>)}</div>
+    <iframe src={src} title={title} style={`height:${height}px`}></iframe>
+  </div>
+  <p class="fallback">
+    Form not loading? <a href={src} target="_blank" rel="noopener">Open the form in a new tab</a>{" "}or call <a href={site.phoneHref}>{site.phone}</a>.
+  </p>
+</div>
+<script>
+  const frames = document.querySelectorAll<HTMLIFrameElement>('[data-form-embed] iframe');
+  /* The grey placeholder sits behind the form until Jotform answers. */
+  const ready = (f: HTMLIFrameElement) => f.parentElement!.classList.add('ready');
+  frames.forEach((f) => f.addEventListener('load', () => ready(f)));
+  window.addEventListener('message', (event) => {
+    if (event.origin !== 'https://form.jotform.com') return;
+    if (typeof event.data !== 'string') return;
+    const parts = event.data.split(':');
+    /* A new step or the thank-you screen: bring the top of the form back into view, only while the visitor is in the form. */
+    if (parts[0] === 'scrollIntoView') {
+      frames.forEach((f) => { if (f.contentWindow === event.source && document.activeElement === f) f.scrollIntoView({ block: 'start' }); });
+      return;
+    }
+    if (parts[0] !== 'setHeight') return;
+    const value = Number(parts[1]);
+    if (!Number.isFinite(value)) return;
+    const height = Math.min(6000, Math.max(576, Math.round(value)));
+    frames.forEach((frame) => {
+      if (frame.contentWindow === event.source) { frame.style.height = height + 'px'; ready(frame); }
+    });
+  });
+</script>
+<style>
+  iframe { scroll-margin-top: 6rem; }
+  .embed { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
+  .frame { position: relative; }
+  .wait { position: absolute; inset: 0; padding: clamp(1.5rem, 4vw, 2.75rem); display: grid; align-content: start; gap: 2rem; }
+  .wait p { font-weight: 600; color: var(--muted); }
+  .f { display: grid; gap: .7rem; animation: pulse 1.4s ease-in-out infinite alternate; }
+  .f i { width: 7rem; height: .9rem; border-radius: 4px; background: var(--line); } .f b { height: 2.75rem; border-radius: 6px; background: var(--mist); border: 1px solid var(--line); }
+  .ready .wait { display: none; }
+  @keyframes pulse { to { opacity: .5; } }
+  @media (prefers-reduced-motion: reduce) { .f { animation: none; } }
+  iframe { position: relative; display: block; width: 100%; min-height: 36rem; border: 0; }
+  .fallback { padding: 1rem 1.25rem; border-top: 1px solid var(--line); font-size: 0.9375rem; color: var(--muted); max-width: none; }
+  .fallback a { display: inline-block; padding-block: 0.6rem; }
+</style>

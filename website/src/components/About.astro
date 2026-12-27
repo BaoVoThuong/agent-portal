@@ -1,0 +1,82 @@
+---
+/** About and client numbers as one section. Numbers come from src/data. */
+import { Image } from 'astro:assets';
+import houston from '../assets/photos/houston.jpg';
+import { proof } from '../data/site';
+import { companies } from '../data/companies';
+
+const stats = [
+  { n: proof.clients, t: 'clients' },
+  { n: proof.policies, t: 'home, auto and business policies placed' },
+  { n: proof.households, t: 'households helped with health coverage' },
+  { n: String(companies.length), t: 'insurance companies compared' },
+];
+---
+<section class="about" id="about">
+  <div class="top">
+    <div class="words">
+      <p class="kicker">Who we are</p>
+      <h2><span>Do the right thing.</span> <span>Treat people right.</span></h2>
+      <p class="mission">Our mission is to give you good insurance service, so your family is protected and your finances are secure.</p>
+      <ul class="promises" role="list">
+        <li>
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/></svg>
+          <div><h3>Reliability</h3><p>We do what we say we will do</p></div>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <div><h3>Transparency</h3><p>We talk openly and plainly</p></div>
+        </li>
+        <li>
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5h16v10.5H9.5L5 20v-4H4Z"/><path d="M8 10.7h8"/></svg>
+          <div><h3>Responsiveness</h3><p>Our team works on it with you</p></div>
+        </li>
+      </ul>
+    </div>
+    <figure class="photo"><Image src={houston} alt="The Houston skyline" widths={[800, 1200, 1800, 2600]} sizes="(max-width: 960px) 100vw, 60vw" /></figure>
+  </div>
+  <div class="band on-navy">
+    <div class="wrap">
+      <ul class="stats" role="list">{stats.map((s) => <li><strong>{s.n}</strong><span>{s.t}</span></li>)}</ul>
+      <p class="note">{proof.note}</p>
+    </div>
+  </div>
+</section>
+<style>
+  .about { --side: max(var(--gutter), calc((100vw - var(--wrap)) / 2)); display: flex; flex-direction: column; background: var(--white); overflow-x: clip; }
+  .top { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); }
+  .words { align-self: center; padding: 3rem var(--gutter) 2.25rem; }
+  .kicker { display: flex; align-items: center; gap: .75rem; font-weight: 600; color: var(--muted); }
+  .kicker::before { content: ''; width: 2.25rem; height: 2px; background: var(--gold-deep); }
+  .about h2 { margin-top: .8rem; font-size: clamp(2.1rem, 10vw, 3.5rem); line-height: 1.04; letter-spacing: -.03em; max-width: none; color: var(--navy); }
+  .about h2 span { display: block; }
+  .mission { margin-top: 1.1rem; max-width: 32rem; font-size: 1.125rem; line-height: 1.5; color: var(--muted); }
+  .promises { display: grid; gap: 1rem; margin: 1.75rem 0 0; padding: 1.5rem 0 0; border-top: 1px solid var(--line); list-style: none; }
+  .promises li { display: flex; align-items: center; gap: 1rem; }
+  .promises svg { flex: none; box-sizing: content-box; padding: .7rem; border-radius: 50%; background: var(--navy); color: var(--gold); }
+  .promises h3 { font-size: 1.1875rem; color: var(--navy); }
+  .promises p { font-size: 1rem; line-height: 1.35; color: var(--muted); }
+  .photo { position: relative; min-height: 17rem; }
+  .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 42% 60%; }
+
+  .band { padding-block: 1.6rem 1.3rem; background: var(--navy); border-top: 5px solid var(--gold); }
+  .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem 1.25rem; margin: 0; padding: 0; list-style: none; }
+  .stats li { display: grid; gap: .2rem; align-content: start; }
+  .stats strong { font-family: var(--serif); font-size: clamp(2.1rem, 4vw, 3.25rem); font-weight: 550; line-height: 1; letter-spacing: -.02em; color: var(--gold); }
+  .stats span { max-width: 15rem; line-height: 1.35; color: #fff; }
+  .note { max-width: none; margin-top: 1rem; font-size: .875rem; color: var(--on-navy); }
+
+  @media (min-width: 961px) {
+    .top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .words { padding: 2.25rem 3rem 2.25rem var(--side); }
+    .about h2 { font-size: clamp(2.6rem, 3.7vw, 3.6rem); } .about h2 span { white-space: nowrap; }
+    .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2rem; }
+    .stats li + li { padding-left: 2rem; border-left: 1px solid var(--navy-line); }
+  }
+  @media (min-width: 961px) and (min-height: 620px) { .about { min-height: min(calc(100svh - 5rem), 56rem); } }
+  @media (max-width: 760px) {
+    .words { padding-block: 2.25rem 1.5rem; } .about h2 { font-size: clamp(1.9rem, 9.2vw, 2.6rem); margin-top: .5rem; } .mission { margin-top: .8rem; font-size: 1.0625rem; }
+    .promises { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin-top: 1.25rem; padding-top: 1.25rem; } .promises li { flex-direction: column; gap: .5rem; text-align: center; } .promises h3 { font-size: .9375rem; } .promises p { display: none; }
+    .photo { min-height: 10.5rem; } .band { padding-block: 1.25rem 1rem; } .stats { gap: 1rem 1.25rem; } .stats strong { font-size: 1.9rem; } .stats span { font-size: .9375rem; line-height: 1.3; } .note { margin-top: .8rem; font-size: .8125rem; }
+  }
+</style>

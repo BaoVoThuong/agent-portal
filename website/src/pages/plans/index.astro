@@ -1,0 +1,13 @@
+---
+import Base from '../../layouts/Base.astro';
+import Plans from '../../components/Plans.astro';
+import QuoteBand from '../../components/QuoteBand.astro';
+import benefits from '../../data/benefits.json';
+---
+<Base title={`Compare health plans for ${benefits.year}`} description={`Compare ${benefits.year} health plans from 8 companies in ${benefits.area}: monthly price by age, deductible and what you pay for care.`} noindex>
+  <noscript slot="head"><style is:inline>
+    html body tr[data-row][hidden] { display: table-row !important; } html body :is([data-tools], [data-more], .cp) { display: none; }
+  </style></noscript>
+  <Plans />
+  <QuoteBand title="Not sure which plan fits?" text="Tell us your doctors and prescriptions. An agent will compare plans with you." />
+</Base>

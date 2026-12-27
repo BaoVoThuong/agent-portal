@@ -1,0 +1,5 @@
+research
+dist
+.astro
+node_modules
+.env*

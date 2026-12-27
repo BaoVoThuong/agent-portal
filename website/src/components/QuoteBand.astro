@@ -1,0 +1,22 @@
+---
+/** Closing call to action. One per page, right above the footer. */
+import { site } from '../data/site';
+interface Props { title?: string; text?: string; bookingOnly?: boolean }
+const { title = 'Tell us what you need covered', text = 'Fill in the quote form, or book a 30-minute call and talk it through with an agent.', bookingOnly = false } = Astro.props;
+---
+<section class="band mist"><div class="wrap"><div class="in on-navy">
+  <div class="stack"><h2>{title}</h2><p class="lead">{text}</p></div>
+  <div class="btns">{bookingOnly
+    ? <><a class="btn btn-gold" href={site.bookingHref}>Book a call</a><a class="btn btn-line" href="/contact">Send a message</a></>
+    : <><a class="btn btn-gold" href="/quote">Get a quote</a><a class="btn btn-line" href={site.bookingHref}>Book a call</a></>}</div>
+</div></div></section>
+<style>
+  .band { padding-block: clamp(3rem, 6vw, 5rem); }
+  .in { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2rem 3rem; padding: clamp(2rem, 4.5vw, 3.75rem); border-radius: var(--radius-lg); }
+  .stack { max-width: 36rem; } .stack > * + * { margin-top: .75rem; }
+  @media (min-width: 1000px) {
+    .in { padding-right: 11rem; }
+    .in::after { content: ''; position: absolute; inset: 0 0 0 auto; width: 8rem; background: var(--gold); clip-path: polygon(5rem 0, 6.1rem 0, 3.1rem 100%, 2rem 100%); }
+  }
+  @media (max-width: 760px) { .band { padding-block: 1.5rem; } .in { gap: 1.1rem; padding: 1.5rem 1.25rem; } .btns { flex: 1 1 100%; } .btns .btn { flex: 1 1 auto; } }
+</style>

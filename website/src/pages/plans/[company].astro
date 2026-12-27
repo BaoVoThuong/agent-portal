@@ -1,0 +1,17 @@
+---
+import Base from '../../layouts/Base.astro';
+import Plans from '../../components/Plans.astro';
+import QuoteBand from '../../components/QuoteBand.astro';
+import benefits from '../../data/benefits.json';
+import { companies } from '../../data/companies';
+import { planPages } from '../../data/planPages';
+export const getStaticPaths = () => Object.entries(planPages).map(([company, id]) => ({ params: { company }, props: { name: companies.find((c) => c.id === id)!.name } }));
+const { name } = Astro.props;
+---
+<Base title={`${name} health plans for ${benefits.year}`} description={`${name} health plans for ${benefits.year} in ${benefits.area}: monthly price by age, deductible and what you pay for care.`} noindex>
+  <noscript slot="head"><style is:inline>
+    html body [data-board] { display: block; position: static; margin: 2rem auto; } html body :is([data-tools], .cp, .go, [data-close]) { display: none; }
+  </style></noscript>
+  <Plans only={Astro.params.company} />
+  <QuoteBand title="Not sure which plan fits?" text="Tell us your doctors and prescriptions. An agent will compare plans with you." />
+</Base>

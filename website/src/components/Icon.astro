@@ -1,0 +1,6 @@
+---
+import { icons } from '../data/icons';
+interface Props { name: string; size?: number; class?: string; stroke?: number }
+const { name, size = 24, class: cls, stroke = 1.75 } = Astro.props;
+---
+<svg class={cls} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={stroke} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={icons[name] ?? icons.shield} />
