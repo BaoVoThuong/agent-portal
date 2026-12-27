@@ -17,7 +17,7 @@ import { site, lines } from '../data/site';
       <nav aria-label="Insurance"><h2>Insurance</h2><ul class="l">{lines.map((l) => <li><a href={l.href}>{l.name}</a></li>)}</ul></nav>
       <nav aria-label="Help"><h2>Get help</h2><ul class="l">
         <li><a href="/quote">Get a quote</a></li><li><a href="/file-a-claim">File a claim</a></li>
-        <li><a href={site.bookingHref}>Book an appointment</a></li><li><a href="/companies">Insurance companies</a></li><li><a href="/contact">Contact</a></li><li><a href="/">About us</a></li>
+        <li><a href={site.bookingHref}>Book an appointment</a></li><li><a href="/contact">Contact</a></li><li><a href="/">About us</a></li>
       </ul></nav>
       <nav aria-label="Social media"><h2>Follow us</h2><ul class="l">{site.social.map((s) => <li><a href={s.href}>{s.label}</a></li>)}</ul></nav>
     </div>
